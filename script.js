@@ -76,7 +76,7 @@ function render() {
     const card = node("button", undefined, "card");
     card.append(a.photos.length ? picture(a.photos[0].url, a.reg) : node("span", "暂无照片", "cover"),
       node("strong", a.reg + " · " + a.model), node("span", [a.airline, a.livery].filter(Boolean).join(" · "), "info"));
-    card.onclick = () => { if (!busy) { selected = a.id; renderAlbum(); $("album").showModal(); } };
+    card.onclick = () => { if (!busy) { selected = a.id; photoIndex = 0; renderAlbum(); $("album").showModal(); } };
     return card;
   }));
 }
@@ -91,15 +91,64 @@ function renderAlbum() {
   $("summary").textContent = [a.model, a.airline, a.livery].filter(Boolean).join(" · ");
   $("delPlane").disabled = a.photos.some(p => p.uploader !== session.username);
   $("delPlane").title = $("delPlane").disabled ? "含其他成员的照片" : "";
-  $("photos").replaceChildren(...a.photos.map((p, i) => {
-    const fig = node("figure"), caption = node("figcaption", p.uploader + " · " + p.date);
-    caption.append(action("下载原图", () => download(p, a.reg)), action("删除", async () => {
-      if (confirm("从图库删除这张照片？")) await save(draft => draft.find(x => x.id === a.id).photos.splice(i, 1));
+  const host = $("photos");
+  host.replaceChildren();
+  const total = a.photos.length;
+  if (!total) { host.textContent = "暂无照片"; return; }
+
+  photoIndex = Math.min(photoIndex, total - 1);
+  const index = photoIndex, p = a.photos[index];
+  const fig = node("figure"), stage = node("div", undefined, "photo-stage");
+  stage.append(picture(p.url, a.reg + "，" + p.date));
+  fig.append(stage);
+  if (total > 1) {
+    const controls = node("div", undefined, "photo-pages");
+    function control(parent, text, label, target, key) {
+      const button = node("button", text);
+      button.type = "button";
+      button.dataset.photoControl = key;
+      button.setAttribute("aria-label", label);
+      button.onclick = () => {
+        if (busy) return;
+        photoIndex = (target + total) % total;
+        renderAlbum();
+        host.querySelector('[data-photo-control="' + key + '"]')?.focus({ preventScroll: true });
+      };
+      parent.append(button);
+      return button;
+    }
+    control(stage, "‹", "上一张照片", index - 1, "prev");
+    control(stage, "›", "下一张照片", index + 1, "next");
+    a.photos.forEach((_, i) => {
+      const button = control(controls, "", "查看第 " + (i + 1) + " 张照片", i, String(i));
+      if (i === index) button.setAttribute("aria-current", "true");
+    });
+    fig.append(controls);
+  }
+  const caption = node("figcaption");
+  caption.append(node("span", (index + 1) + " / " + total + "　" + p.uploader + " · " + p.date),
+    action("下载原图", () => download(p, a.reg)), action("删除", async () => {
+      if (confirm("从图库删除这张照片？")) await save(draft => draft.find(x => x.id === a.id).photos.splice(index, 1));
     }, p.uploader !== session.username));
-    fig.append(picture(p.url, a.reg + "，" + p.date), caption); return fig;
-  }));
-  if (!a.photos.length) $("photos").textContent = "暂无照片";
+  fig.append(caption);
+  host.append(fig);
 }
+let photoIndex = 0;
+const album = $("album");
+function albumBlank(target) {
+  return target === album || target.matches("#photos, #photos figure, .photo-stage, .photo-pages, #album .bar, #album .actions, #photos figcaption");
+}
+let pressedBlank = false;
+album.addEventListener("pointerdown", event => { pressedBlank = albumBlank(event.target); });
+album.addEventListener("click", event => {
+  if (!busy && pressedBlank && albumBlank(event.target)) album.close();
+  pressedBlank = false;
+});
+album.addEventListener("keydown", event => {
+  const key = { ArrowLeft: "prev", ArrowRight: "next" }[event.key];
+  const button = key && album.querySelector('[data-photo-control="' + key + '"]');
+  if (button && !busy) { event.preventDefault(); button.click(); }
+});
 async function refresh() {
   const r = await api("aircrafts");
   aircrafts = r.result; version = r.headers.get("X-Gallery-Version");
