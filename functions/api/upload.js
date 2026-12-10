@@ -1,3 +1,4 @@
+import { sessionToken } from "../../lib/gallery-session.js";
 const limit = 19 * 1024 * 1024;
 const types = new Set(["image/jpeg", "image/png", "image/webp"]);
 const reply = (data, status = 200) => Response.json(data, {
@@ -7,9 +8,9 @@ const reply = (data, status = 200) => Response.json(data, {
 export async function onRequestPost({ request, env }) {
   let step = "检查图库会话";
   try {
-    const token = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("Authorization") || "");
+    const token = sessionToken(request);
     if (!token) return reply({error: "请先登录飞机图库"}, 401);
-    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token[1]));
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
     const key = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
     if (!env.DB) return reply({error: "当前部署缺少 DB 绑定"}, 503);
     const session = await env.DB.prepare("SELECT username FROM sessions WHERE token=? AND expires > unixepoch()").bind(key).first();

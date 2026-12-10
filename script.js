@@ -4,7 +4,26 @@ const field = (form, name) => form.elements.namedItem(name);
 const norm = s => s.trim().toUpperCase();
 let session, aircrafts = [], version = "", imgOrigin = "", mode = "team", selected;
 let busy = false, noticeTimer, uploaded = {};
-sessionStorage.removeItem("aircraftSession");
+let tabCredential;
+function setTabCredential(value) {
+  tabCredential = value;
+  try {
+    if (value) sessionStorage.setItem("aircraftSession", JSON.stringify(value));
+    else sessionStorage.removeItem("aircraftSession");
+  } catch { /* 当前页面仍可使用内存里的会话。 */ }
+}
+function isTabCredential(value) {
+  return typeof value?.username === "string" && value.username.length > 0 &&
+    /^[0-9a-f]{64}$/.test(value.token);
+}
+try {
+  const saved = JSON.parse(sessionStorage.getItem("aircraftSession"));
+  if (isTabCredential(saved)) tabCredential = saved;
+} catch {}
+
+function authHeaders() {
+  return tabCredential ? { Authorization: "Bearer " + tabCredential.token } : {};
+}
 
 function note(message, persistent = false) {
   clearTimeout(noticeTimer);
@@ -34,7 +53,7 @@ function syncRoute() {
 
 function signOut() {
   showLoginRoute();
-  sessionStorage.removeItem("aircraftSession");
+  setTabCredential(null);
   session = null; aircrafts = []; version = ""; selected = null; mode = "team"; uploaded = {};
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   $("grid").replaceChildren(); $("photos").replaceChildren(); $("search").value = "";
@@ -43,10 +62,10 @@ function signOut() {
 }
 
 async function api(path, data, extra = {}) {
-  const headers = { ...extra };
+  const headers = { ...(path === "login" ? {} : authHeaders()), ...extra };
   if (data !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch("/api/" + path, { method: data === undefined ? "GET" : "POST",
-    headers, body: JSON.stringify(data), cache: "no-store" });
+    credentials: "same-origin", headers, body: JSON.stringify(data), cache: "no-store" });
   if (response.status === 401 && session && path !== "login") signOut();
   const result = await response.json();
   if (!response.ok) throw Object.assign(new Error(result.error || "请求失败"), { status: response.status });
@@ -170,8 +189,8 @@ album.addEventListener("keydown", event => {
 async function refresh() {
   const r = await api("aircrafts");
   const username = r.headers.get("X-Gallery-User");
-  if (!username) throw new Error("请确认登录更新包的前后端文件已一起部署");
-  session = { username: decodeURIComponent(username) };
+  if (!username && !tabCredential) throw new Error("请确认登录更新包的前后端文件已一起部署");
+  session = { username: username ? decodeURIComponent(username) : tabCredential.username };
   aircrafts = r.result; version = r.headers.get("X-Gallery-Version");
   imgOrigin = r.headers.get("X-Image-Origin"); render();
   if ($("album").open) renderAlbum();
@@ -197,21 +216,31 @@ async function save(change) {
   }
   render(); if ($("album").open) renderAlbum();
 }
-async function enter() {
-  try {
-    await refresh();
-  } catch (error) {
-    if (error.status === 401) syncRoute();
-    throw error;
-  }
+async function enter(next = galleryFromPath()) {
+  await refresh();
+  history.replaceState(null, "", "/" + next);
   syncRoute();
   $("gate").hidden = true; $("app").hidden = false;
 }
 bindForm("loginForm", async f => {
-  await api("login", { ...Object.fromEntries(new FormData(f)), remember: true });
   const next = history.state?.next === "mine" ? "mine" : "team";
-  history.replaceState(null, "", "/" + next);
-  field(f, "password").value = ""; await enter();
+  const values = Object.fromEntries(new FormData(f));
+  const { result } = await api("login", { ...values, remember: true });
+  const legacy = isTabCredential(result);
+  setTabCredential(legacy ? { username: result.username, token: result.token } : null);
+  try {
+    await enter(next);
+  } catch (error) {
+    if (legacy || error.status !== 401) throw error;
+    // Cookie 登录成功但图库没收到 Cookie，只重试一次标签页会话。
+    const retry = await api("login", { ...values, remember: false });
+    if (!isTabCredential(retry.result)) throw new Error("图库未收到登录凭证，请检查此站点的 Cookie 设置");
+    setTabCredential({ username: retry.result.username, token: retry.result.token });
+    await enter(next);
+  } finally {
+    field(f, "password").value = "";
+  }
+  if (tabCredential) note("已在本标签页登录");
 });
 $("logout").onclick = () => run(async () => { await api("logout", {}); signOut(); });
 $("settings").onclick = () => {
@@ -288,6 +317,7 @@ async function upload(blob, name) {
   const response = await fetch("/api/upload", {
     method: "POST",
     credentials: "same-origin",
+    headers: authHeaders(),
     body: form
   });
   if (response.status === 401) signOut();
@@ -350,6 +380,7 @@ run(async () => {
   try {
     await enter();
   } catch (error) {
+    if (error.status === 401) setTabCredential(null);
     $("gate").hidden = false;
     syncRoute();
     if (error.status !== 401) throw error;

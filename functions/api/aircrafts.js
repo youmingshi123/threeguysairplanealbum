@@ -1,3 +1,4 @@
+import { rememberedSeconds, sessionCookie, sessionToken } from "../../lib/gallery-session.js";
 const encoder = new TextEncoder();
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
 const random = n => hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -95,23 +96,31 @@ export async function onRequest({ request: req, env }) {
       const row = await db.prepare("SELECT password FROM users WHERE username=?").bind(name).first();
       const encoded = await passwordHash(pw, row?.password.split(".")[0] || "00".repeat(16));
       check(row && row.password === encoded, 401, "用户名或密码错误");
+      const remember = input.remember === true;
+      if (remember) check(origin === url.origin, 403, "请从图库页面登录");
+      const lifetime = remember ? rememberedSeconds : 43200;
       const token = random(32);
       const [, inserted] = await db.batch([
         db.prepare("DELETE FROM sessions WHERE expires <= unixepoch()"),
-        db.prepare(`INSERT INTO sessions SELECT ?, username, unixepoch()+43200 FROM users
-          WHERE username=? AND password=?`).bind(await digest(token), name, encoded)
+        db.prepare(`INSERT INTO sessions SELECT ?, username, unixepoch()+? FROM users
+          WHERE username=? AND password=?`).bind(await digest(token), lifetime, name, encoded)
       ]);
       check(inserted.meta.changes, 401, "账号已变更，请重新登录");
+      if (remember) {
+        headers.set("Set-Cookie", sessionCookie(token, lifetime));
+        return send({ success: true, username: name });
+      }
       return send({ success: true, username: name, token });
     }
-    const bearer = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get("Authorization") || "");
-    check(bearer, 401, "请登录");
-    const token = await digest(bearer[1]);
+    const credential = sessionToken(req);
+    check(credential, 401, "请登录");
+    const token = await digest(credential);
     const session = await db.prepare(live).bind(token).first();
     check(session, 401, "登录已过期");
     const user = session.username;
     if (route === "logout") {
       await db.prepare("DELETE FROM sessions WHERE token=?").bind(token).run();
+      headers.set("Set-Cookie", sessionCookie("", 0));
       return send({ success: true });
     }
     if (route === "change-password") {
@@ -122,11 +131,13 @@ export async function onRequest({ request: req, env }) {
       const result = await db.prepare(`UPDATE users SET username=?, password=?
         WHERE username=? AND username=(${live})`).bind(name, await passwordHash(pw), user, token).run();
       check(result.meta.changes, 401, "请重新登录");
+      headers.set("Set-Cookie", sessionCookie("", 0));
       return send({ success: true });
     }
     const current = await snapshot(db);
     const originBed = new URL(env.IMG_ORIGIN || "https://imgbed.example.com").origin;
     if (req.method === "GET") {
+      headers.set("X-Gallery-User", encodeURIComponent(user));
       headers.set("X-Image-Origin", originBed);
       headers.set("X-Gallery-Version", current.version);
       return send(current.rows);
