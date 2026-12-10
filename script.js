@@ -4,7 +4,7 @@ const field = (form, name) => form.elements.namedItem(name);
 const norm = s => s.trim().toUpperCase();
 let session, aircrafts = [], version = "", imgOrigin = "", mode = "team", selected;
 let busy = false, noticeTimer, uploaded = {};
-try { session = JSON.parse(sessionStorage.getItem("aircraftSession")); } catch {}
+sessionStorage.removeItem("aircraftSession");
 
 function note(message, persistent = false) {
   clearTimeout(noticeTimer);
@@ -14,7 +14,26 @@ function note(message, persistent = false) {
   if (!persistent) noticeTimer = setTimeout(() => n.hidePopover(), 5000);
 }
 
+function galleryFromPath() {
+  return location.pathname.replace(/\/+$/, "") === "/mine" ? "mine" : "team";
+}
+
+function showLoginRoute(next = "team") {
+  history.replaceState({ next }, "", "/login");
+}
+
+function syncRoute() {
+  if (!session) {
+    showLoginRoute(location.pathname === "/login" ? history.state?.next : galleryFromPath());
+    return;
+  }
+  const next = galleryFromPath();
+  if (location.pathname !== "/" + next) history.replaceState(null, "", "/" + next);
+  if (mode !== next) switchGallery(next);
+}
+
 function signOut() {
+  showLoginRoute();
   sessionStorage.removeItem("aircraftSession");
   session = null; aircrafts = []; version = ""; selected = null; mode = "team"; uploaded = {};
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
@@ -25,11 +44,10 @@ function signOut() {
 
 async function api(path, data, extra = {}) {
   const headers = { ...extra };
-  if (session) headers.Authorization = "Bearer " + session.token;
   if (data !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch("/api/" + path, { method: data === undefined ? "GET" : "POST",
     headers, body: JSON.stringify(data), cache: "no-store" });
-  if (response.status === 401 && path !== "login") signOut();
+  if (response.status === 401 && session && path !== "login") signOut();
   const result = await response.json();
   if (!response.ok) throw Object.assign(new Error(result.error || "请求失败"), { status: response.status });
   return { result, headers: response.headers };
@@ -151,6 +169,9 @@ album.addEventListener("keydown", event => {
 });
 async function refresh() {
   const r = await api("aircrafts");
+  const username = r.headers.get("X-Gallery-User");
+  if (!username) throw new Error("请确认登录更新包的前后端文件已一起部署");
+  session = { username: decodeURIComponent(username) };
   aircrafts = r.result; version = r.headers.get("X-Gallery-Version");
   imgOrigin = r.headers.get("X-Image-Origin"); render();
   if ($("album").open) renderAlbum();
@@ -177,12 +198,19 @@ async function save(change) {
   render(); if ($("album").open) renderAlbum();
 }
 async function enter() {
-  await refresh(); $("gate").hidden = true; $("app").hidden = false;
+  try {
+    await refresh();
+  } catch (error) {
+    if (error.status === 401) syncRoute();
+    throw error;
+  }
+  syncRoute();
+  $("gate").hidden = true; $("app").hidden = false;
 }
 bindForm("loginForm", async f => {
-  const { result } = await api("login", Object.fromEntries(new FormData(f)));
-  session = { username: result.username, token: result.token };
-  sessionStorage.setItem("aircraftSession", JSON.stringify(session));
+  await api("login", { ...Object.fromEntries(new FormData(f)), remember: true });
+  const next = history.state?.next === "mine" ? "mine" : "team";
+  history.replaceState(null, "", "/" + next);
   field(f, "password").value = ""; await enter();
 });
 $("logout").onclick = () => run(async () => { await api("logout", {}); signOut(); });
@@ -213,7 +241,17 @@ function switchGallery(next) {
     }
   }
 }
-for (const id of ["team", "mine"]) $(id).onclick = () => switchGallery(id);
+for (const id of ["team", "mine"]) {
+  $(id).onclick = () => {
+    if (mode === id) return;
+    history.pushState(null, "", "/" + id);
+    switchGallery(id);
+  };
+}
+window.addEventListener("popstate", () => {
+  document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
+  syncRoute();
+});
 $("search").oninput = render;
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => { if (!busy) b.closest("dialog").close(); });
 document.querySelectorAll("dialog").forEach(d => d.oncancel = e => { if (busy) e.preventDefault(); });
@@ -249,7 +287,7 @@ async function upload(blob, name) {
   form.append("file", blob, name);
   const response = await fetch("/api/upload", {
     method: "POST",
-    headers: { Authorization: "Bearer " + session.token },
+    credentials: "same-origin",
     body: form
   });
   if (response.status === 401) signOut();
@@ -306,4 +344,14 @@ $("delPlane").onclick = () => run(async () => {
   if (confirm("删除 " + active().reg + " 及其图库照片记录？"))
     await save(draft => draft.splice(draft.findIndex(a => a.id === selected), 1));
 });
-if (session?.token) run(enter);
+mode = galleryFromPath();
+$("gate").hidden = true;
+run(async () => {
+  try {
+    await enter();
+  } catch (error) {
+    $("gate").hidden = false;
+    syncRoute();
+    if (error.status !== 401) throw error;
+  }
+});
