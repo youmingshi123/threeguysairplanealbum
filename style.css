@@ -384,3 +384,22 @@ figcaption button { color: var(--ink); }
 }
 #status { padding-top: 10vh; color: var(--muted); }
 #retry { margin: 12px 18px 0 0; background: var(--soft); }
+
+#uploadProgress { margin-top: 18px; min-height: 48px; padding-top: 3px; font-size: 14px; }
+#uploadPercent { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 16px; }
+#uploadBar {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 10px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #e8e8e8;
+  accent-color: var(--accent);
+}
+#uploadBar::-webkit-progress-bar { background: #e8e8e8; }
+#uploadBar::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
+#uploadBar::-moz-progress-bar { background: var(--accent); border-radius: 6px; }

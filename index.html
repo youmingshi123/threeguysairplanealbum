@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>三溅客的飞机图库</title>
   <link rel="icon" href="/favicon.ico?v=2" type="image/x-icon">
-  <link rel="stylesheet" href="/style.css?v=gallery-6">
-  <script src="/script.js?v=gallery-6" defer></script>
+  <link rel="stylesheet" href="/style.css?v=gallery-7">
+  <script src="/script.js?v=gallery-7" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -114,8 +114,15 @@
       </fieldset>
       <label>拍摄日期<input name="date" type="date" required></label>
       <label>照片<input name="file" type="file" accept="image/jpeg,image/png,image/webp" required></label>
-      <button class="primary">上传并保存</button>
+      <button class="primary" id="uploadSubmit">上传并保存</button>
     </form>
+    <div id="uploadProgress" hidden>
+      <div class="bar">
+        <span id="uploadStage" role="status" aria-live="polite"></span>
+        <strong id="uploadPercent" aria-hidden="true">0%</strong>
+      </div>
+      <progress id="uploadBar" aria-label="照片上传和保存进度" max="100" value="0"></progress>
+    </div>
   </dialog>
   <dialog id="album" aria-labelledby="albumTitle">
     <div class="bar">

@@ -398,41 +398,103 @@ async function preview(file) {
       "image/jpeg", 0.82));
   } finally { bmp.close(); }
 }
-async function upload(blob, name) {
-  const form = new FormData();
-  form.append("file", blob, name);
-  const response = await fetch("/api/upload", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: authHeaders(),
-    body: form
-  });
-  if (response.status === 401) signOut();
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "上传失败");
-  return result.url;
+function showUploadProgress(stage, percent) {
+  const panel = $("uploadProgress");
+  const first = panel.hidden;
+  panel.hidden = false;
+  $("uploadSubmit").hidden = true;
+  if ($("uploadStage").textContent !== stage) $("uploadStage").textContent = stage;
+  $("uploadPercent").textContent = percent + "%";
+  $("uploadBar").value = percent;
+  if (first) panel.scrollIntoView({ block: "nearest" });
 }
+
+function upload(blob, name, kind, report) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("file", blob, name);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload");
+    xhr.responseType = "json";
+    xhr.timeout = 300000;
+    for (const [key, value] of Object.entries(authHeaders())) xhr.setRequestHeader(key, value);
+    const sending = "正在上传" + kind;
+    report(sending, 0);
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable && event.total > 0) {
+        report(sending, Math.min(1, event.loaded / event.total));
+      }
+    };
+    xhr.upload.onload = () => report("等待图床确认" + kind, 1);
+    xhr.onerror = () => reject(new Error(kind + "上传中断，请检查网络后重试"));
+    xhr.ontimeout = () => reject(new Error(kind + "上传超时，请重试"));
+    xhr.onabort = () => reject(new Error("上传已取消"));
+    xhr.onload = () => {
+      if (xhr.status === 401) signOut();
+      const result = xhr.response;
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(new Error(result?.error || kind + "上传失败（HTTP " + xhr.status + "）"));
+      } else if (typeof result?.url !== "string" || !result.url) {
+        reject(new Error("图床未返回" + kind + "地址，请重试"));
+      } else {
+        resolve(result.url);
+      }
+    };
+    xhr.send(form);
+  });
+}
+
+async function transferPhotos(file) {
+  if (uploaded.file !== file) uploaded = { file };
+  if (uploaded.originalUrl && uploaded.url) return;
+  if (!uploaded.url) {
+    showUploadProgress("正在压缩预览图", 0);
+    const thumbnail = await preview(file);
+    uploaded.previewSize = thumbnail.size;
+    uploaded.url = await upload(thumbnail, "preview.jpg", "预览图", (stage, ratio) => {
+      report(stage, thumbnail.size * ratio);
+    });
+  }
+  uploaded.originalUrl = await upload(file, file.name, "原图", (stage, ratio) => {
+    report(stage, uploaded.previewSize + file.size * ratio);
+  });
+  // 预览图和原图按大小加权，最后 5% 留给图床确认和图库保存。
+  function report(stage, bytes) {
+    const total = uploaded.previewSize + file.size;
+    showUploadProgress(stage, 5 + Math.floor(90 * bytes / total));
+  }
+}
+
 bindForm("addForm", async f => {
   const values = Object.fromEntries(new FormData(f)), file = values.file, reg = norm(values.reg);
   const found = matchReg();
   if (!reg || (!found && (!values.model?.trim() || !values.airline?.trim()))) throw new Error("请填写飞机信息");
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("请选择 JPG、PNG 或 WebP");
-  if (uploaded.file !== file) uploaded = { file };
-  note("正在上传照片…", true);
-  uploaded.url ||= await upload(await preview(file), "preview.jpg");
-  uploaded.originalUrl ||= await upload(file, file.name);
-  const photo = { url: uploaded.url, originalUrl: uploaded.originalUrl, uploader: session.username, date: values.date };
-  await save(draft => {
-    let a = found && draft.find(x => x.id === found.id);
-    if (!a) {
-      a = { id: crypto.randomUUID(), reg, model: values.model.trim(), airline: values.airline.trim(),
-        livery: values.livery.trim(), photos: [] };
-      draft.push(a);
-    }
-    if (!a.photos.some(p => p.url === photo.url && p.uploader === photo.uploader && p.date === photo.date))
-      a.photos.push(photo);
-  });
-  uploaded = {}; $("add").close(); note("已保存");
+  if (!file.size) throw new Error("照片文件为空，请重新选择");
+  if (file.size > 19 * 1024 * 1024) throw new Error("单张照片不能超过 19 MiB");
+  try {
+    await transferPhotos(file);
+    showUploadProgress("正在保存到图库", 98);
+    const photo = { url: uploaded.url, originalUrl: uploaded.originalUrl, uploader: session.username, date: values.date };
+    await save(draft => {
+      let a = found && draft.find(x => x.id === found.id);
+      if (!a) {
+        a = { id: crypto.randomUUID(), reg, model: values.model.trim(), airline: values.airline.trim(),
+          livery: values.livery.trim(), photos: [] };
+        draft.push(a);
+      }
+      if (!a.photos.some(p => p.url === photo.url && p.uploader === photo.uploader && p.date === photo.date))
+        a.photos.push(photo);
+    });
+    uploaded = {};
+    showUploadProgress("已保存到图库", 100);
+    await new Promise(resolve => setTimeout(resolve, 550));
+    $("add").close();
+    note("已保存");
+  } finally {
+    $("uploadProgress").hidden = true;
+    $("uploadSubmit").hidden = false;
+  }
 });
 async function download(p, reg) {
   const url = p.originalUrl || p.url;
