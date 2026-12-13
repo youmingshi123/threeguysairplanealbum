@@ -87,8 +87,24 @@
         <p id="match" aria-live="polite"></p>
       </div>
       <fieldset id="details">
-        <label>型号<input name="model" maxlength="120" placeholder="例如 A350-900" required></label>
-        <label>航司<input name="airline" maxlength="120" required></label>
+        <label>飞机型号（生产商 + 型号）
+          <input name="model" maxlength="120" list="modelExamples" placeholder="例如 AIRBUS A350-900XWB" autocomplete="off" spellcheck="false" required>
+        </label>
+        <datalist id="modelExamples">
+          <option value="BOEING B747-400F"></option>
+          <option value="BOEING B747-8i"></option>
+          <option value="BOEING B777-300"></option>
+          <option value="AIRBUS A350-900XWB"></option>
+          <option value="AIRBUS A320neo"></option>
+        </datalist>
+        <label>航司（请填简体中文）
+          <input name="airline" maxlength="120" list="airlineExamples" placeholder="例如 中国东方航空" autocomplete="off" required>
+        </label>
+        <datalist id="airlineExamples">
+          <option value="中国东方航空"></option>
+          <option value="国泰航空"></option>
+          <option value="全日空"></option>
+        </datalist>
         <label>彩绘（选填）<input name="livery" maxlength="120"></label>
       </fieldset>
       <label>拍摄日期<input name="date" type="date" required></label>
