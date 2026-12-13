@@ -27,11 +27,22 @@ function authHeaders() {
 
 function note(message, persistent = false) {
   clearTimeout(noticeTimer);
-  const n = $("notice");
-  n.textContent = message;
-  n.showPopover();
-  if (!persistent) noticeTimer = setTimeout(() => n.hidePopover(), 5000);
+  const notice = $("notice");
+  notice.textContent = message;
+  notice.hidden = false;
+  if (notice.showPopover) notice.showPopover();
+  if (!persistent) noticeTimer = setTimeout(() => {
+    if (notice.hidePopover) notice.hidePopover();
+    notice.hidden = true;
+  }, 5000);
 }
+
+function showPassword(visible) {
+  $("loginPassword").type = visible ? "text" : "password";
+  $("reveal").setAttribute("aria-pressed", String(visible));
+  $("reveal").title = visible ? "隐藏密码" : "显示密码";
+}
+$("reveal").onclick = () => showPassword($("loginPassword").type === "password");
 
 function galleryFromPath() {
   return location.pathname.replace(/\/+$/, "") === "/mine" ? "mine" : "team";
@@ -58,6 +69,7 @@ function signOut() {
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   $("grid").replaceChildren(); $("photos").replaceChildren(); $("search").value = "";
   $("app").hidden = true; $("gate").hidden = false;
+  showPassword(false);
   $("loginForm").reset(); field($("loginForm"), "username").focus();
 }
 
@@ -85,7 +97,15 @@ function bindForm(id, job) {
     event.preventDefault();
     run(async () => {
       f.inert = true;
-      try { await job(f); } finally { f.inert = false; }
+      const submit = f.querySelector(".primary");
+      const label = submit.textContent;
+      submit.textContent = id === "loginForm" ? "登录中…" : "保存中…";
+      try {
+        await job(f);
+      } finally {
+        f.inert = false;
+        submit.textContent = label;
+      }
     });
   };
 }
@@ -101,21 +121,64 @@ function picture(url, label) {
   img.src = url; img.alt = label; img.loading = "lazy";
   return img;
 }
+function compactReg(value) {
+  return value.toLowerCase().replace(/[-\s]/g, "");
+}
+
+function matchesSearch(plane, terms) {
+  const info = [plane.model, plane.reg, plane.airline, plane.livery].join(" ").toLowerCase();
+  const reg = compactReg(plane.reg);
+  return terms.every(term => {
+    const compact = compactReg(term);
+    return info.includes(term) || (compact.length > 0 && reg.includes(compact));
+  });
+}
+
+function makeCard(plane) {
+  const card = node("button", undefined, "card");
+  const photo = plane.photos[0];
+  const placeholder = node("span", photo ? "封面加载失败" : "暂无照片", "cover");
+  if (photo) {
+    const image = picture(photo.url, "");
+    image.onerror = () => image.replaceWith(placeholder);
+    card.append(image);
+  } else {
+    card.append(placeholder);
+  }
+  const row = node("span", undefined, "card-row");
+  row.append(node("strong", plane.reg), node("span", plane.photos.length + " 张照片", "quantity"));
+  const info = [plane.model, plane.airline, plane.livery].filter(Boolean).join(" · ");
+  card.append(row, node("span", info, "info"));
+  card.onclick = () => {
+    if (busy) return;
+    selected = plane.id;
+    photoIndex = 0;
+    renderAlbum();
+    $("album").showModal();
+  };
+  return card;
+}
+
 function render() {
-  const mine = mode === "mine", query = $("search").value.trim().toLowerCase();
+  const mine = mode === "mine";
+  const query = $("search").value.trim().toLowerCase();
+  const terms = query ? query.split(/\s+/) : [];
   $("title").textContent = mine ? "我的图库" : "团队图库";
   $("who").textContent = session.username;
+  $("who").title = session.username;
   for (const id of ["team", "mine"]) $(id).setAttribute("aria-pressed", String(id === mode));
-  const visible = aircrafts.filter(a => (!mine || a.photos.some(p => p.uploader === session.username)) &&
-    [a.model, a.reg, a.airline, a.livery].some(s => s.toLowerCase().includes(query)));
-  $("count").textContent = visible.length ? visible.length + " 架飞机" : query ? "没有匹配的飞机" : "暂无飞机";
-  $("grid").replaceChildren(...visible.map(a => {
-    const card = node("button", undefined, "card");
-    card.append(a.photos.length ? picture(a.photos[0].url, a.reg) : node("span", "暂无照片", "cover"),
-      node("strong", a.reg + " · " + a.model), node("span", [a.airline, a.livery].filter(Boolean).join(" · "), "info"));
-    card.onclick = () => { if (!busy) { selected = a.id; photoIndex = 0; renderAlbum(); $("album").showModal(); } };
-    return card;
-  }));
+  const visible = aircrafts.filter(plane =>
+    (!mine || plane.photos.some(photo => photo.uploader === session.username)) && matchesSearch(plane, terms));
+  const photoCount = visible.reduce((count, plane) => count + plane.photos.length, 0);
+  $("count").textContent = visible.length + " 架飞机 · " + photoCount + " 张照片";
+  $("grid").replaceChildren(...visible.map(makeCard));
+  $("empty").hidden = visible.length > 0;
+  if (!visible.length) {
+    $("clearSearch").hidden = !query;
+    $("emptyTitle").textContent = query ? "没找到匹配的飞机" : mine ? "你还没上传过照片" : "团队图库里还没有飞机";
+    $("emptyHint").textContent = query ? "试试注册号的一部分，或减少搜索词。" :
+      "点「新增飞机」输入注册号。已有的飞机可以直接补照片。";
+  }
 }
 function active() { return aircrafts.find(a => a.id === selected); }
 function action(label, job, disabled = false) {
@@ -136,12 +199,14 @@ function renderAlbum() {
   photoIndex = Math.min(photoIndex, total - 1);
   const index = photoIndex, p = a.photos[index];
   const fig = node("figure"), stage = node("div", undefined, "photo-stage");
-  stage.append(picture(p.url, a.reg + "，" + p.date));
+  const photo = picture(p.url, a.reg + "，" + p.date);
+  photo.onerror = () => photo.replaceWith(node("span", "照片加载失败，请重新打开相册"));
+  stage.append(photo);
   fig.append(stage);
   if (total > 1) {
     const controls = node("div", undefined, "photo-pages");
-    function control(parent, text, label, target, key) {
-      const button = node("button", text);
+    function control(parent, label, target, key) {
+      const button = node("button");
       button.type = "button";
       button.dataset.photoControl = key;
       button.setAttribute("aria-label", label);
@@ -154,16 +219,18 @@ function renderAlbum() {
       parent.append(button);
       return button;
     }
-    control(stage, "‹", "上一张照片", index - 1, "prev");
-    control(stage, "›", "下一张照片", index + 1, "next");
+    control(stage, "上一张照片", index - 1, "prev");
+    control(stage, "下一张照片", index + 1, "next");
     a.photos.forEach((_, i) => {
-      const button = control(controls, "", "查看第 " + (i + 1) + " 张照片", i, String(i));
+      const button = control(controls, "查看第 " + (i + 1) + " 张照片", i, String(i));
       if (i === index) button.setAttribute("aria-current", "true");
     });
     fig.append(controls);
   }
   const caption = node("figcaption");
-  caption.append(node("span", (index + 1) + " / " + total + "　" + p.uploader + " · " + p.date),
+  const credit = node("span", (index + 1) + " / " + total + "　" + p.uploader + " 上传 · ");
+  credit.append(node("time", "拍摄于 " + p.date));
+  caption.append(credit,
     action("下载原图", () => download(p, a.reg)), action("删除", async () => {
       if (confirm("从图库删除这张照片？")) await save(draft => draft.find(x => x.id === a.id).photos.splice(index, 1));
     }, p.uploader !== session.username));
@@ -218,12 +285,16 @@ async function save(change) {
 }
 async function enter(next = galleryFromPath()) {
   await refresh();
+  if (next === "updatelog") {
+    location.replace("/updatelog");
+    return;
+  }
   history.replaceState(null, "", "/" + next);
   syncRoute();
   $("gate").hidden = true; $("app").hidden = false;
 }
 bindForm("loginForm", async f => {
-  const next = history.state?.next === "mine" ? "mine" : "team";
+  const next = loginTarget();
   const values = Object.fromEntries(new FormData(f));
   const { result } = await api("login", { ...values, remember: true });
   const legacy = isTabCredential(result);
@@ -238,6 +309,7 @@ bindForm("loginForm", async f => {
     setTabCredential({ username: retry.result.username, token: retry.result.token });
     await enter(next);
   } finally {
+    showPassword(false);
     field(f, "password").value = "";
   }
   if (tabCredential) note("已在本标签页登录");
@@ -282,12 +354,27 @@ window.addEventListener("popstate", () => {
   syncRoute();
 });
 $("search").oninput = render;
+$("clearSearch").onclick = () => {
+  $("search").value = "";
+  render();
+  $("search").focus();
+};
+document.addEventListener("keydown", event => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if ($("app").hidden || document.querySelector("dialog[open]") || event.target.matches?.("input, textarea")) return;
+  event.preventDefault();
+  $("search").focus();
+  $("search").select();
+});
 document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => { if (!busy) b.closest("dialog").close(); });
 document.querySelectorAll("dialog").forEach(d => d.oncancel = e => { if (busy) e.preventDefault(); });
 function matchReg() {
-  const reg = norm(field($("addForm"), "reg").value), a = aircrafts.find(x => norm(x.reg) === reg);
+  const reg = norm(field($("addForm"), "reg").value);
+  const a = aircrafts.find(x => norm(x.reg) === reg) ||
+    aircrafts.find(x => compactReg(x.reg) === compactReg(reg));
   $("details").hidden = $("details").disabled = !!a;
-  $("match").textContent = a ? "已存在 · " + a.model + "，将追加照片" : "";
+  $("match").textContent = a ? [a.reg, a.model, a.airline].join(" · ") + " 已收录，确认拍摄日期并选择照片即可。" : "";
+  $("addTitle").textContent = a ? "补充照片" : "新增飞机或补充照片";
   return a;
 }
 const addForm = $("addForm");
@@ -336,7 +423,7 @@ bindForm("addForm", async f => {
   uploaded.originalUrl ||= await upload(file, file.name);
   const photo = { url: uploaded.url, originalUrl: uploaded.originalUrl, uploader: session.username, date: values.date };
   await save(draft => {
-    let a = draft.find(x => norm(x.reg) === reg);
+    let a = found && draft.find(x => x.id === found.id);
     if (!a) {
       a = { id: crypto.randomUUID(), reg, model: values.model.trim(), airline: values.airline.trim(),
         livery: values.livery.trim(), photos: [] };
@@ -367,18 +454,25 @@ bindForm("editForm", async f => {
   const info = Object.fromEntries(new FormData(f));
   for (const key of Object.keys(info)) info[key] = info[key].trim();
   info.reg = norm(info.reg);
-  if (aircrafts.some(a => a.id !== selected && norm(a.reg) === info.reg)) throw new Error("该注册号已存在");
+  if (aircrafts.some(a => a.id !== selected && compactReg(a.reg) === compactReg(info.reg))) throw new Error("该注册号已存在");
   await save(draft => Object.assign(draft.find(a => a.id === selected), info)); $("edit").close();
 });
 $("delPlane").onclick = () => run(async () => {
   if (confirm("删除 " + active().reg + " 及其图库照片记录？"))
     await save(draft => draft.splice(draft.findIndex(a => a.id === selected), 1));
 });
+function loginTarget() {
+  const next = history.state?.next;
+  return next === "updatelog" || next === "mine" ? next : "team";
+}
+if (location.pathname === "/login" && new URLSearchParams(location.search).get("next") === "updatelog") {
+  showLoginRoute("updatelog");
+}
 mode = galleryFromPath();
 $("gate").hidden = true;
 run(async () => {
   try {
-    await enter();
+    await enter(location.pathname === "/login" ? loginTarget() : mode);
   } catch (error) {
     if (error.status === 401) setTabCredential(null);
     $("gate").hidden = false;
