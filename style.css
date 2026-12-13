@@ -99,7 +99,7 @@ input::file-selector-button {
   text-decoration: none;
   white-space: nowrap;
 }
-.brand img { width: 42px; height: 42px; object-fit: contain; filter: grayscale(1); }
+.brand img { width: 42px; height: 42px; object-fit: contain; }
 #gate {
   min-height: 100vh;
   min-height: 100svh;
@@ -141,8 +141,7 @@ input::file-selector-button {
 }
 .log-link:hover, nav a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 .log-link svg { width: 17px; height: 17px; }
-.login-heading p, #count, #empty p, #match, #summary, figcaption { color: var(--muted); overflow-wrap: anywhere; }
-.login-heading p { margin-top: 10px; font-size: 14px; line-height: 1.7; text-wrap: pretty; }
+#count, #empty p, #match, #summary, figcaption { color: var(--muted); overflow-wrap: anywhere; }
 .password-field { position: relative; }
 .password-field input { padding-right: 52px; }
 #reveal { position: absolute; top: 3px; right: 3px; color: var(--muted); }
@@ -312,7 +311,6 @@ figcaption button { color: var(--ink); }
   .login-panel { width: min(100%, 420px); padding: 22px 24px; }
   #loginForm { margin-top: 20px; gap: 14px; }
   #loginTitle { font-size: 28px; }
-  .login-heading p { margin-top: 6px; }
   .login-panel .brand img { width: 30px; height: 30px; }
 }
 @media (max-width: 760px) {
@@ -385,3 +383,4 @@ figcaption button { color: var(--ink); }
   #loginForm .primary { margin-top: 4px; height: 48px; }
 }
 #status { padding-top: 10vh; color: var(--muted); }
+#retry { margin: 12px 18px 0 0; background: var(--soft); }
