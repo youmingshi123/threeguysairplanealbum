@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>三溅客的飞机图库</title>
   <link rel="icon" href="/favicon.ico?v=2" type="image/x-icon">
-  <link rel="stylesheet" href="/style.css?v=gallery-7">
-  <script src="/script.js?v=gallery-7" defer></script>
+  <link rel="stylesheet" href="/style.css?v=gallery-8">
+  <script src="/script.js?v=gallery-8" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -16,7 +16,13 @@
     <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="tune" viewBox="0 0 24 24"><path d="M3 7h9m5 0h4M3 17h4m5 0h9"/><circle cx="14.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></symbol>
     <symbol id="exit" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></symbol>
+    <symbol id="tiles" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+    <symbol id="rows" viewBox="0 0 24 24"><path d="M3 5h3m4 0h11M3 12h3m4 0h11M3 19h3m4 0h11"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-6-6 6 6-6 6"/></symbol>
+    <symbol id="stack" viewBox="0 0 24 24"><rect x="6.5" y="4" width="15" height="12" rx="1.5"/><path d="M2.5 8v10.5A1.5 1.5 0 0 0 4 20h13"/></symbol>
   </svg>
+  <p id="loading" role="status">正在打开图库…</p>
   <section id="gate" aria-labelledby="loginTitle" hidden>
     <div class="login-panel">
       <div class="brand"><img src="/logo.png?v=trio-color-6" alt="">三溅客的飞机图库</div>
@@ -36,7 +42,7 @@
             </button>
           </div>
         </div>
-        <button type="submit" class="primary">登录</button>
+        <button type="submit" class="primary">登录<svg aria-hidden="true"><use href="#arrow"/></svg></button>
       </form>
     </div>
   </section>
@@ -60,7 +66,7 @@
     </header>
     <main class="wrap">
       <div class="intro">
-        <div>
+        <div class="heading">
           <h1 id="title">团队图库</h1>
           <p id="count" aria-live="polite"></p>
         </div>
@@ -70,18 +76,37 @@
           <kbd aria-hidden="true">/</kbd>
         </div>
       </div>
+      <div class="toolbar" role="group" aria-label="筛选和排列">
+        <label class="choice">
+          <select id="airlineFilter" aria-label="按航司筛选"><option value="">全部航司</option></select>
+          <svg aria-hidden="true"><use href="#down"/></svg>
+        </label>
+        <label class="choice">
+          <select id="order" aria-label="排列顺序">
+            <option value="date">最近拍摄</option>
+            <option value="reg">注册号顺序</option>
+            <option value="count">照片最多</option>
+          </select>
+          <svg aria-hidden="true"><use href="#down"/></svg>
+        </label>
+        <div class="views">
+          <button id="tilesView" aria-pressed="true" title="网格" aria-label="网格视图"><svg aria-hidden="true"><use href="#tiles"/></svg></button>
+          <button id="rowsView" aria-pressed="false" title="列表" aria-label="列表视图"><svg aria-hidden="true"><use href="#rows"/></svg></button>
+        </div>
+      </div>
       <div id="grid"></div>
+      <button id="more" hidden>查看更多</button>
       <div id="empty" hidden>
         <h2 id="emptyTitle"></h2>
         <p id="emptyHint"></p>
-        <button id="clearSearch" hidden>清空搜索</button>
+        <button id="clearSearch" hidden>清除筛选</button>
       </div>
     </main>
     <button class="primary fab" data-add><svg aria-hidden="true"><use href="#plus"/></svg>新增飞机</button>
   </div>
   <dialog id="add" aria-labelledby="addTitle">
     <form id="addForm">
-      <div class="bar"><h2 id="addTitle">新增飞机或补充照片</h2><button type="button" data-close>关闭</button></div>
+      <div class="bar"><h2 id="addTitle">新增飞机</h2><button type="button" data-close>关闭</button></div>
       <div>
         <label>注册号<input name="reg" maxlength="40" placeholder="例如 B-323H" autocomplete="off" aria-describedby="match" required></label>
         <p id="match" aria-live="polite"></p>
@@ -105,7 +130,7 @@
           <option value="国泰航空"></option>
           <option value="全日空"></option>
         </datalist>
-        <label>彩绘（选填，若填请填简体中文）
+        <label>彩绘（选填，请用简体中文）
           <input name="livery" maxlength="120" list="liveryExamples" placeholder="例如 第一架由中国交付的A350" autocomplete="off">
         </label>
         <datalist id="liveryExamples">
@@ -113,7 +138,14 @@
         </datalist>
       </fieldset>
       <label>拍摄日期<input name="date" type="date" required></label>
-      <label>照片<input name="file" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+      <div class="file-pick">
+        <label for="file">照片</label>
+        <div class="file-box">
+          <img id="selectedPhoto" alt="" hidden>
+          <div><span id="filename">选择照片</span><small id="filesize">JPG、PNG 或 WebP，最大 19 MiB</small></div>
+          <input id="file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required>
+        </div>
+      </div>
       <button class="primary" id="uploadSubmit">上传并保存</button>
     </form>
     <div id="uploadProgress" hidden>
@@ -128,7 +160,9 @@
     <div class="bar">
       <h2 id="albumTitle"></h2>
       <div class="actions">
-        <button id="editPlane">编辑飞机信息</button><button id="delPlane" style="color: #c62828; font-weight: 600">删除飞机</button>
+        <button id="appendPhoto"><svg aria-hidden="true"><use href="#plus"/></svg>补照片</button>
+        <button id="editPlane">编辑飞机信息</button>
+        <button id="delPlane">删除飞机</button>
         <button data-close>关闭</button>
       </div>
     </div>
@@ -138,9 +172,9 @@
     <form id="editForm">
       <div class="bar"><h2 id="editTitle">编辑飞机信息</h2><button type="button" data-close>关闭</button></div>
       <label>注册号<input name="reg" maxlength="40" required></label>
-      <label>型号<input name="model" maxlength="120" required></label>
-      <label>航司<input name="airline" maxlength="120" required></label>
-      <label>彩绘（选填）<input name="livery" maxlength="120"></label>
+      <label>飞机型号（生产商 + 型号）<input name="model" list="modelExamples" maxlength="120" required></label>
+      <label>航司（请填简体中文）<input name="airline" list="airlineExamples" maxlength="120" required></label>
+      <label>彩绘（选填，请用简体中文）<input name="livery" list="liveryExamples" maxlength="120"></label>
       <button class="primary">保存修改</button>
     </form>
   </dialog>

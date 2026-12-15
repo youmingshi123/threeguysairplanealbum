@@ -67,10 +67,34 @@ function normalize(rows, origin) {
   });
 }
 
-// 比较其他成员的照片，包括所属飞机、署名、日期和原图，保留重复项的数量。
-function protectedPhotos(rows, user) {
-  return rows.flatMap(a => a.photos.filter(p => p.uploader !== user)
-    .map(p => JSON.stringify([String(a.id), p.url, p.originalUrl || p.url, p.uploader, p.date]))).sort();
+// 以照片出现的次数比对其他成员的署名和原图，保留重复项。
+function sameTeamPhotos(before, after, user) {
+  const counts = new Map();
+  for (const [rows, delta] of [[before, 1], [after, -1]]) {
+    for (const plane of rows) for (const p of plane.photos) {
+      if (p.uploader === user) continue;
+      const key = JSON.stringify([String(plane.id), p.url, p.originalUrl || p.url, p.uploader, p.date]);
+      const count = (counts.get(key) || 0) + delta;
+      if (count < 0) return false;
+      if (count) counts.set(key, count);
+      else counts.delete(key);
+    }
+  }
+  return counts.size === 0;
+}
+
+// 保持全量数组的 API 语义。只将新增、删除或有修改的行送给 D1。
+function changes(before, after) {
+  const old = new Map(before.map(a => [String(a.id), a]));
+  const write = [];
+  for (const a of after) {
+    const b = old.get(a.id);
+    if (b && b.model === a.model && b.reg === a.reg && b.airline === a.airline &&
+        b.livery === a.livery && JSON.stringify(b.photos) === JSON.stringify(a.photos)) {
+      old.delete(a.id);
+    } else write.push(a);
+  }
+  return { remove: [...old.keys()], write };
 }
 
 export async function onRequest({ request: req, env }) {
@@ -145,18 +169,23 @@ export async function onRequest({ request: req, env }) {
     const expected = req.headers.get("X-Gallery-Version");
     check(expected === current.version, 409, "图库已更新，请按最新内容重试");
     const next = normalize(await body(req), originBed);
-    check(JSON.stringify(protectedPhotos(current.rows, user)) === JSON.stringify(protectedPhotos(next, user)),
+    check(sameTeamPhotos(current.rows, next, user),
       403, "只能添加或删除自己署名的照片");
+    const { remove, write } = changes(current.rows, next);
     const version = random(16);
-    const [guard] = await db.batch([
+    // 用同一批次内的新版本号保护删除和写入，允许两个注册号互换。
+    const statements = [
       db.prepare(`UPDATE gallery SET version=? WHERE id=1 AND version=? AND EXISTS (${live})`)
-        .bind(version, expected, token),
-      db.prepare("DELETE FROM aircrafts WHERE (SELECT version FROM gallery WHERE id=1)=?").bind(version),
-      db.prepare(`INSERT INTO aircrafts(id,reg,model,airline,livery,photos)
-        SELECT value->>'$.id',value->>'$.reg',value->>'$.model',value->>'$.airline',
-        value->>'$.livery',value->'$.photos' FROM json_each(?)
-        WHERE (SELECT version FROM gallery WHERE id=1)=?`).bind(JSON.stringify(next), version)
-    ]);
+        .bind(version, expected, token)
+    ];
+    if (remove.length) statements.push(db.prepare(`DELETE FROM aircrafts
+      WHERE id IN (SELECT value FROM json_each(?)) AND (SELECT version FROM gallery WHERE id=1)=?`)
+      .bind(JSON.stringify(remove), version));
+    if (write.length) statements.push(db.prepare(`INSERT INTO aircrafts(id,reg,model,airline,livery,photos)
+      SELECT value->>'$.id',value->>'$.reg',value->>'$.model',value->>'$.airline',
+      value->>'$.livery',value->'$.photos' FROM json_each(?)
+      WHERE (SELECT version FROM gallery WHERE id=1)=?`).bind(JSON.stringify(write), version));
+    const [guard] = await db.batch(statements);
     check(guard.meta.changes, 409, "图库或账号已更新，请重试");
     headers.set("X-Gallery-Version", version);
     return send({ success: true });

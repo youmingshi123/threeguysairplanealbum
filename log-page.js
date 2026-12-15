@@ -76,7 +76,7 @@ async function loadLog() {
     const entries = await getEntries(r);
     if (signal.aborted) return;
     if (entries.length) logList.replaceChildren(...entries.map(release));
-    else logList.append(item("p", "暂无更新记录。如需导入历史日志，请在图库所绑定的 D1 数据库执行日志初始化 SQL。"));
+    else logList.append(item("p", "还没有更新记录。"));
     message.hidden = true;
     document.title = "更新日志 · 三溅客的飞机图库";
     logPage.hidden = logHeader.hidden = false;
