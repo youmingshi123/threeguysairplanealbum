@@ -520,3 +520,84 @@ figcaption button { color: var(--ink); }
 #uploadBar::-webkit-progress-bar { background: #e8e8e8; }
 #uploadBar::-webkit-progress-value { background: var(--accent); border-radius: 4px; }
 #uploadBar::-moz-progress-bar { background: var(--accent); border-radius: 4px; }
+
+/* 拍摄统计 */
+.stats-heading, .stats-options, .chart-heading, .chart-pager, .switcher {
+  display: flex;
+  align-items: center;
+}
+.stats-heading { margin: clamp(32px,3.4vw,58px) 0 24px; gap: 26px; }
+#statsTitle { font-size: clamp(28px, 2.55vw, 38px); letter-spacing: -.045em; }
+.switcher { gap: 3px; padding: 3px; background: var(--soft); border-radius: 4px; }
+.switcher button { min-height: 35px; padding: 5px 16px; color: var(--muted); border-radius: 3px; }
+.switcher button[aria-pressed=true] { background: var(--ink); color: white; font-weight: 600; }
+.switcher button[aria-pressed=false]:hover { color: var(--ink); }
+.stats-summary {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 18px clamp(32px, 5vw, 76px);
+  color: var(--muted); font-size: 14px; padding: 6px 0 29px; border-bottom: 1px solid #dedede;
+}
+.stats-summary span { display: inline-flex; gap: 8px; align-items: baseline; }
+.stats-summary b { font: 600 clamp(26px, 2.3vw, 34px)/1.16 var(--mono); letter-spacing: -.055em; color: var(--ink); }
+.stats-options { gap: 20px; margin: 28px 0 32px; flex-wrap: wrap; }
+#countRule, .chart-hint, #statsEmpty { font-size: 14px; color: var(--muted); }
+#statsEmpty, .chart-hint { margin-top: 32px; }
+.charts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(32px, 4vw, 70px); }
+.chart-heading { justify-content: space-between; gap: 8px; min-height: 40px; }
+.chart-heading h2 { font-size: 21px; }
+.chart-pager { font: 13px var(--mono); color: var(--muted); margin-right: -9px; }
+.chart-pager span { margin-right: 7px; }
+.chart-pager button { min-height: 36px; width: 34px; color: var(--ink); }
+.chart-pager button:disabled { opacity: .25; }
+.chart-pager button::after {
+  content: ""; height: 8px; width: 8px; border: solid currentColor; border-width: 0 1.6px 1.6px 0;
+  transform: rotate(135deg);
+}
+.chart-pager button:last-child::after { transform: rotate(-45deg); }
+.plot { position: relative; margin: 34px 0 0; padding-left: 35px; --height: clamp(185px, 25vh, 286px); }
+.chart-axis { position: absolute; inset: 0 0 auto 35px; height: var(--height); pointer-events: none; }
+.chart-axis div { position: absolute; width: 100%; border-top: 1px solid #e8e8e8; }
+.chart-axis div:first-child { border-color: #aaa; }
+.chart-axis span { position: absolute; right: calc(100% + 9px); transform: translateY(-50%); color: #696969; font: 12px var(--mono); }
+.columns { display: flex; justify-content: space-evenly; }
+.column {
+  display: flex; align-items: center; justify-content: flex-start; flex-direction: column;
+  flex: 1; min-width: 0; gap: 12px; padding: 0 3px; color: #363636; border-radius: 0;
+}
+.column:hover:enabled { background: transparent; }
+.column-space { width: 100%; height: var(--height); display: flex; justify-content: center; align-items: flex-end; }
+.column-fill {
+  position: relative; width: min(52%, 52px); min-height: 1px; background: #393939;
+  display: flex; justify-content: center;
+}
+.column-fill b { position: absolute; bottom: calc(100% + 5px); font: 600 14px/1.2 var(--mono); color: var(--ink); }
+.column-label { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; max-width: 100%; text-wrap: balance; }
+.column-label:has(small) { font-size: 12px; }
+.column-label small { display: block; font: 11px/1.7 var(--mono); letter-spacing: .015em; color: var(--muted); }
+.columns:has([aria-expanded=true]) .column[aria-expanded=false] .column-fill { background: #aaa; }
+.column[aria-expanded=true] .column-fill, .columns .column:hover:enabled .column-fill { background: #101010; }
+.column[aria-expanded=true] .column-label, .column:hover .column-label { text-decoration: underline; text-underline-offset: 4px; color: var(--ink); }
+.chart-detail { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+.chart-detail .bar { gap: 12px; flex-wrap: wrap; font-size: 15px; }
+.chart-detail .bar span { font-size: 13px; color: var(--muted); }
+.registrations { display: flex; gap: 0 10px; margin: 8px 0 0 -6px; flex-wrap: wrap; max-height: 225px; overflow-y: auto; }
+.registrations button { padding: 6px; font: 600 14px var(--mono); text-decoration: underline; text-decoration-color: #bbb; text-underline-offset: 4px; overflow-wrap: anywhere; }
+@media (max-width: 1050px) {
+  .charts { grid-template-columns: minmax(0, 1fr); gap: 42px; }
+  nav { gap: 20px; }
+}
+@media (max-width: 600px) {
+  .stats-heading { margin: 24px 0 20px; gap: 12px; justify-content: space-between; }
+  .stats-summary { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; padding-bottom: 22px; }
+  .stats-summary span { font-size: 13px; }
+  .stats-summary b { font-size: 24px; }
+  .stats-options { align-items: start; flex-direction: column; margin: 22px 0 20px; gap: 10px; }
+  .switcher button { padding: 5px 14px; }
+  #countRule, .chart-hint { font-size: 13px; }
+  .chart-heading h2 { font-size: 19px; }
+  .plot { --height: 164px; }
+  .charts { gap: 30px; }
+}
+@media (max-width: 360px) {
+  nav { justify-content: space-between; gap: 8px; }
+  nav a, nav button { font-size: 14px; }
+}

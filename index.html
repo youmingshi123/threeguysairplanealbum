@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>三溅客的飞机图库</title>
   <link rel="icon" href="/favicon.ico?v=2" type="image/x-icon">
-  <link rel="stylesheet" href="/style.css?v=gallery-8">
-  <script src="/script.js?v=gallery-8" defer></script>
+  <link rel="stylesheet" href="/style.css?v=gallery-9">
+  <script src="/script.js?v=gallery-9" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -55,6 +55,7 @@
         <nav aria-label="图库导航">
           <button id="team" aria-pressed="true">团队图库</button>
           <button id="mine" aria-pressed="false">我的图库</button>
+          <button id="stats" aria-pressed="false">统计</button>
           <a href="/updatelog">更新日志</a>
         </nav>
         <div class="actions account-actions">
@@ -64,7 +65,7 @@
         </div>
       </div>
     </header>
-    <main class="wrap">
+    <main id="gallery" class="wrap">
       <div class="intro">
         <div class="heading">
           <h1 id="title">团队图库</h1>
@@ -101,6 +102,45 @@
         <p id="emptyHint"></p>
         <button id="clearSearch" hidden>清除筛选</button>
       </div>
+    </main>
+    <main id="statistics" class="wrap" aria-labelledby="statsTitle" hidden>
+      <div class="stats-heading">
+        <h1 id="statsTitle">拍摄统计</h1>
+        <div class="switcher" role="group" aria-label="统计范围">
+          <button id="teamStats" aria-pressed="true">团队</button>
+          <button id="myStats" aria-pressed="false">我的</button>
+        </div>
+      </div>
+      <div class="stats-summary" id="statsSummary" aria-live="polite" aria-atomic="true"></div>
+      <div id="statsContent">
+        <div class="stats-options">
+          <div class="switcher" role="group" aria-label="统计方式">
+            <button id="byAircraft" aria-pressed="true">飞机架数</button>
+            <button id="byPhoto" aria-pressed="false">照片张数</button>
+          </div>
+          <p id="countRule"></p>
+        </div>
+        <div class="charts">
+          <section aria-labelledby="airlineTitle">
+            <div class="chart-heading">
+              <h2 id="airlineTitle">航司</h2>
+              <div class="chart-pager" id="airlinePager"></div>
+            </div>
+            <div id="airlinePlot" class="plot"></div>
+            <div id="airlineDetail" class="chart-detail" hidden></div>
+          </section>
+          <section aria-labelledby="modelTitle">
+            <div class="chart-heading">
+              <h2 id="modelTitle">飞机型号</h2>
+              <div class="chart-pager" id="modelPager"></div>
+            </div>
+            <div id="modelPlot" class="plot"></div>
+            <div id="modelDetail" class="chart-detail" hidden></div>
+          </section>
+        </div>
+        <p class="chart-hint">点柱子查看注册号，再点注册号打开相册。</p>
+      </div>
+      <p id="statsEmpty" hidden></p>
     </main>
     <button class="primary fab" data-add><svg aria-hidden="true"><use href="#plus"/></svg>新增飞机</button>
   </div>

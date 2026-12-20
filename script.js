@@ -46,7 +46,9 @@ function showPassword(visible) {
 $("reveal").onclick = () => showPassword($("loginPassword").type === "password");
 
 function galleryFromPath() {
-  return location.pathname.replace(/\/+$/, "") === "/mine" ? "mine" : "team";
+  const path = location.pathname.replace(/\/+$/, "");
+  if (path === "/stats") return "stats";
+  return path === "/mine" ? "mine" : "team";
 }
 
 function showLoginRoute(next = "team") {
@@ -65,6 +67,7 @@ function syncRoute() {
 
 function signOut() {
   showLoginRoute();
+  statsMine = countPhotos = false;
   setTabCredential(null);
   session = null; aircrafts = []; version = ""; selected = null; mode = "team"; uploaded = {};
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
@@ -158,6 +161,7 @@ for (const group of airlineNames) {
 }
 // 搜索、计数和注册号查重共用一次整理的结果。仅在数据或账号变化时重建。
 function rebuildIndex() {
+  clearStats();
   byId.clear(); byReg.clear(); byCompact.clear();
   sortedKey = ""; sortedRows = [];
   const airlines = new Set();
@@ -184,6 +188,215 @@ function rebuildIndex() {
   select.replaceChildren(new Option("全部航司", ""), ...[...airlines].sort(regOrder.compare).map(a => new Option(a,a)));
   if (airlines.has(old)) select.value = old;
 }
+// 统计独立于搜索结果和分页，只统计至少有一张符合范围的照片的飞机。
+const carrierLabels = new Map();
+for (const group of airlineNames) {
+  for (const name of group) carrierLabels.set(compactReg(name), group[0]);
+}
+function statsLabel(value, kind) {
+  const clean = String(value ?? "").normalize("NFKC").trim().replace(/\s+/g, " ");
+  if (kind === "airline") return carrierLabels.get(compactReg(clean)) || clean || "未填航司";
+  return clean || "未填型号";
+}
+function collectStats(rows, mine) {
+  const planes = new Map();
+  let photos = 0;
+  for (const row of rows) {
+    const count = mine ? row.mine : row.plane.photos.length;
+    if (!count) continue;
+    photos += count;
+    const key = row.reg || "id:" + row.plane.id;
+    let entry = planes.get(key);
+    if (!entry) {
+      entry = { plane: row.plane, cover: mine ? row.firstMine : 0, count: 0 };
+      planes.set(key, entry);
+    }
+    entry.count += count;
+  }
+  const result = { aircraft: planes.size, photos };
+  for (const kind of ["airline", "model"]) {
+    const groups = new Map();
+    for (const entry of planes.values()) {
+      const label = statsLabel(entry.plane[kind], kind);
+      const key = compactReg(label) || label;
+      if (!groups.has(key)) groups.set(key, { label, photos: 0, planes: [] });
+      const group = groups.get(key);
+      group.planes.push(entry);
+      group.photos += entry.count;
+    }
+    result[kind] = [...groups.values()];
+  }
+  return result;
+}
+
+let statsMine = false, countPhotos = false, statsData;
+const charts = ["airline", "model"].map(kind => ({
+  kind, plot: $(kind + "Plot"), pager: $(kind + "Pager"), detail: $(kind + "Detail"),
+  start: 0, size: 0, selected: null
+}));
+const groupValue = g => countPhotos ? g.photos : g.planes.length;
+function clearStats() {
+  statsData = null;
+  $("statsSummary").replaceChildren();
+  for (const chart of charts) {
+    chart.start = 0;
+    chart.selected = null;
+    chart.detail.hidden = true;
+    for (const part of [chart.plot, chart.pager, chart.detail]) part.replaceChildren();
+  }
+}
+function showRegistrations(chart) {
+  const group = chart.selected;
+  const detail = chart.detail;
+  detail.replaceChildren();
+  detail.hidden = !group;
+  if (!group) return;
+  const header = node("div", undefined, "bar");
+  header.append(node("strong", group.label), node("span", group.planes.length + " 架 · " + group.photos + " 张"));
+  const list = node("div", undefined, "registrations");
+  const items = group.planes.slice().sort((a, b) => regOrder.compare(a.plane.reg, b.plane.reg));
+  for (const { plane, cover, count } of items) {
+    const link = node("button", plane.reg);
+    link.setAttribute("aria-label", plane.reg + "，" + count + " 张，打开相册");
+    link.onclick = () => {
+      if (busy) return;
+      selected = plane.id;
+      photoIndex = cover;
+      renderAlbum();
+      $("album").showModal();
+    };
+    list.append(link);
+  }
+  detail.append(header, list);
+}
+// 纵轴只用整数。两张图和各页共用同一刻度，柱高可直接比较。
+function chartScale(max) {
+  const power = 10 ** Math.floor(Math.log10(max / 4));
+  const step = Math.max(1, Math.ceil([1, 2, 2.5, 5, 10].find(n => n * power >= max / 4) * power));
+  return { step, top: Math.ceil(max / step) * step };
+}
+function chartSize(plot) {
+  return Math.max(2, Math.min(9, Math.floor((plot.clientWidth - 34) / 86)));
+}
+function drawChart(chart) {
+  const { kind, plot, pager } = chart;
+  const groups = statsData[kind];
+  const size = chart.size = chartSize(plot);
+  const start = chart.start = Math.floor(chart.start / size) * size;
+  const end = Math.min(start + size, groups.length);
+  const unit = countPhotos ? "张" : "架";
+  const { step, top } = statsData.scale;
+  const axis = node("div", undefined, "chart-axis");
+  axis.setAttribute("aria-hidden", "true");
+  for (let tick = 0; tick <= top; tick += step) {
+    const line = node("div");
+    line.style.bottom = (100 * tick / top) + "%";
+    line.append(node("span", String(tick)));
+    axis.append(line);
+  }
+  const columns = node("div", undefined, "columns");
+  const displayed = groups.slice(start, end);
+  if (!displayed.includes(chart.selected)) chart.selected = null;
+  for (const group of displayed) {
+    const value = groupValue(group);
+    const bar = node("button", undefined, "column");
+    bar.setAttribute("aria-controls", chart.detail.id);
+    bar.setAttribute("aria-expanded", String(chart.selected === group));
+    bar.setAttribute("aria-label", group.label + "，" + value + " " + unit + "，查看注册号");
+    const area = node("span", undefined, "column-space");
+    const fill = node("span", undefined, "column-fill");
+    fill.style.height = (100 * value / top) + "%";
+    fill.append(node("b", String(value)));
+    area.append(fill);
+    const label = node("span", undefined, "column-label");
+    const parts = kind === "model" && group.label.match(/^(AIRBUS|BOEING|COMAC|EMBRAER|BOMBARDIER|ATR)\s+(.+)$/i);
+    if (parts) label.append(node("small", parts[1]), parts[2]);
+    else label.textContent = group.label;
+    bar.append(area, label);
+    bar.onclick = () => {
+      chart.selected = chart.selected === group ? null : group;
+      for (const child of columns.children)
+        child.setAttribute("aria-expanded", String(child === bar && !!chart.selected));
+      showRegistrations(chart);
+    };
+    columns.append(bar);
+  }
+  plot.replaceChildren(axis, columns);
+  showRegistrations(chart);
+  pager.replaceChildren();
+  if (groups.length <= size) return;
+  function arrow(delta, disabled) {
+    const btn = node("button");
+    btn.setAttribute("aria-label", (delta < 0 ? "上一组" : "下一组") + (kind === "model" ? "机型" : "航司"));
+    btn.disabled = disabled;
+    btn.onclick = () => {
+      chart.start += delta;
+      drawChart(chart);
+      const next = pager.querySelectorAll("button")[delta < 0 ? 0 : 1];
+      (next.disabled ? pager.querySelector("button:enabled") : next).focus({ preventScroll: true });
+    };
+    return btn;
+  }
+  const range = node("span", (start + 1) + "–" + end + " / " + groups.length);
+  range.setAttribute("aria-live", "polite");
+  pager.append(range, arrow(-size, start === 0), arrow(size, end === groups.length));
+}
+function renderStats() {
+  if (!statsData) statsData = collectStats(catalog, statsMine);
+  const { aircraft, photos, airline, model } = statsData;
+  for (const [id, pressed] of [["teamStats", !statsMine], ["myStats", statsMine],
+    ["byAircraft", !countPhotos], ["byPhoto", countPhotos]]) {
+    $(id).setAttribute("aria-pressed", String(pressed));
+  }
+  $("statsSummary").replaceChildren();
+  for (const [n, label] of [[aircraft, "架飞机"], [airline.length, "家航司"], [model.length, "种机型"], [photos, "张照片"]]) {
+    const item = node("span");
+    item.append(node("b", String(n)), label);
+    $("statsSummary").append(item);
+  }
+  $("statsContent").hidden = !aircraft;
+  $("statsEmpty").hidden = !!aircraft;
+  if (!aircraft) {
+    $("statsEmpty").textContent = statsMine ? "你还没有上传照片。" : "团队还没有上传照片。";
+    return;
+  }
+  $("countRule").textContent = countPhotos ? "每张照片计一次，按张数从多到少排列。" : "同一注册号只算一架，按架数从多到少排列。";
+  for (const chart of charts) {
+    statsData[chart.kind].sort((a,b) => groupValue(b) - groupValue(a) || regOrder.compare(a.label, b.label));
+  }
+  statsData.scale = chartScale(Math.max(groupValue(airline[0]), groupValue(model[0])));
+  charts.forEach(drawChart);
+}
+function selectStats(mine, photos) {
+  if (statsMine === mine && countPhotos === photos) return;
+  if (statsMine !== mine) clearStats();
+  else for (const chart of charts) {
+    chart.start = 0;
+    chart.selected = null;
+  }
+  statsMine = mine;
+  countPhotos = photos;
+  history.replaceState({ statsMine, countPhotos }, "", "/stats");
+  renderStats();
+}
+$("teamStats").onclick = () => selectStats(false, countPhotos);
+$("myStats").onclick = () => selectStats(true, countPhotos);
+$("byAircraft").onclick = () => selectStats(statsMine, false);
+$("byPhoto").onclick = () => selectStats(statsMine, true);
+function resizeCharts() {
+  if (mode !== "stats" || !statsData?.aircraft || $("app").hidden) return;
+  for (const chart of charts) {
+    if (chart.size !== chartSize(chart.plot)) {
+      if (chart.selected) chart.start = statsData[chart.kind].indexOf(chart.selected);
+      drawChart(chart);
+    }
+  }
+}
+if ("ResizeObserver" in window) {
+  const observer = new ResizeObserver(resizeCharts);
+  for (const chart of charts) observer.observe(chart.plot);
+} else window.addEventListener("resize", resizeCharts);
+
 function makeCard(row) {
   const { plane, cover, count, date } = row;
   const card = node("button", undefined, "card");
@@ -251,12 +464,21 @@ function orderedRows(mine, order) {
 }
 function render(keepPosition = false) {
   cancelAnimationFrame(queued);
+  const stats = mode === "stats";
+  $("statistics").hidden = !stats;
+  $("gallery").hidden = stats;
+  document.querySelector("[data-add]").hidden = stats;
+  $("who").textContent = $("who").title = session.username;
+  for (const id of ["team", "mine", "stats"]) $(id).setAttribute("aria-pressed", String(id === mode));
+  if (stats) {
+    $("more").hidden = true;
+    renderStats();
+    return;
+  }
   const mine = mode === "mine";
   const terms = $("search").value.trim().split(/\s+/).map(compactReg).filter(Boolean);
   const query = terms.join(""), airline = $("airlineFilter").value, order = $("order").value;
   $("title").textContent = mine ? "我的图库" : "团队图库";
-  $("who").textContent = $("who").title = session.username;
-  for (const id of ["team", "mine"]) $(id).setAttribute("aria-pressed", String(id === mode));
   let total = 0;
   const exact = [], prefix = [], other = [];
   for (const row of orderedRows(mine, order)) {
@@ -424,9 +646,10 @@ async function enter(next = galleryFromPath()) {
     location.replace("/updatelog");
     return;
   }
-  history.replaceState(null, "", "/" + next);
+  history.replaceState(next === "stats" ? { statsMine, countPhotos } : null, "", "/" + next);
   syncRoute();
   $("gate").hidden = true; $("app").hidden = false;
+  resizeCharts();
 }
 bindForm("loginForm", async f => {
   const next = loginTarget();
@@ -460,7 +683,13 @@ bindForm("accountForm", async f => {
 function switchGallery(next) {
   if (mode === next) return;
   mode = next;
+  if (next === "stats") {
+    clearStats();
+    statsMine = history.state?.statsMine === true;
+    countPhotos = history.state?.countPhotos === true;
+  }
   render();
+  if (mode === "stats") return;
 
   const offset = next === "mine" ? 12 : -12;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -477,10 +706,10 @@ function switchGallery(next) {
     }
   }
 }
-for (const id of ["team", "mine"]) {
+for (const id of ["team", "mine", "stats"]) {
   $(id).onclick = () => {
     if (mode === id) return;
-    history.pushState(null, "", "/" + id);
+    history.pushState(id === "stats" ? { statsMine: mode === "mine", countPhotos } : null, "", "/" + id);
     switchGallery(id);
   };
 }
@@ -499,7 +728,7 @@ $("clearSearch").onclick = () => {
 };
 document.addEventListener("keydown", event => {
   if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-  if ($("app").hidden || document.querySelector("dialog[open]") || event.target.matches?.("input, textarea")) return;
+  if (mode === "stats" || $("app").hidden || document.querySelector("dialog[open]") || event.target.matches?.("input, textarea")) return;
   event.preventDefault();
   $("search").focus();
   $("search").select();
@@ -696,12 +925,16 @@ $("delPlane").onclick = () => run(async () => {
 });
 function loginTarget() {
   const next = history.state?.next;
-  return next === "updatelog" || next === "mine" ? next : "team";
+  return ["mine", "updatelog", "stats"].includes(next) ? next : "team";
 }
 if (location.pathname === "/login" && new URLSearchParams(location.search).get("next") === "updatelog") {
   showLoginRoute("updatelog");
 }
 mode = galleryFromPath();
+if (mode === "stats") {
+  statsMine = history.state?.statsMine === true;
+  countPhotos = history.state?.countPhotos === true;
+}
 $("gate").hidden = true;
 run(async () => {
   try {
