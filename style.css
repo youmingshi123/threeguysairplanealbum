@@ -327,7 +327,7 @@ dialog::backdrop { background: rgb(0 0 0 / 56%); }
   overflow: hidden;
 }
 .photo-stage img { display: block; max-width: 100%; max-height: 100%; min-height: 0; min-width: 0; }
-.photo-stage button {
+:is(.photo-stage, .slide-controls) button {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -337,9 +337,9 @@ dialog::backdrop { background: rgb(0 0 0 / 56%); }
   color: white;
   border-radius: 0;
 }
-.photo-stage button:hover:enabled { background: #383838; }
-.photo-stage button:focus-visible { outline-color: white; }
-.photo-stage button::before {
+:is(.photo-stage, .slide-controls) button:hover:enabled { background: #383838; }
+:is(.photo-stage, .slide-controls) button:focus-visible { outline-color: white; }
+:is(.photo-stage, .slide-controls) button::before {
   content: "";
   width: 10px;
   height: 10px;
@@ -347,9 +347,9 @@ dialog::backdrop { background: rgb(0 0 0 / 56%); }
   border-width: 0 0 1.5px 1.5px;
   transform: rotate(45deg);
 }
-.photo-stage [data-photo-control=prev] { left: 0; }
-.photo-stage [data-photo-control=next] { right: 0; }
-.photo-stage [data-photo-control=next]::before { transform: rotate(225deg); }
+:is(.photo-stage, .slide-controls) [data-photo-control=prev] { left: 0; }
+:is(.photo-stage, .slide-controls) [data-photo-control=next] { right: 0; }
+:is(.photo-stage, .slide-controls) [data-photo-control=next]::before { transform: rotate(225deg); }
 .photo-pages { display: flex; justify-content: center; gap: 8px; margin: 14px 0 4px; }
 .photo-pages button {
   width: min(72px, 16%); aspect-ratio: 3/2;
@@ -453,7 +453,7 @@ figcaption button { color: var(--ink); }
 @media (max-width: 600px) {
   #grid { grid-template-columns: 1fr; gap: 30px; }
   .card .carrier { margin-top: 2px; }
-  .photo-stage button { width: 38px; height: 38px; min-height: 38px; }
+  :is(.photo-stage, .slide-controls) button { width: 38px; height: 38px; min-height: 38px; }
 }
 @media (max-width: 380px) {
   .account-actions button { padding-inline: 7px; }
@@ -609,6 +609,7 @@ figcaption button { color: var(--ink); }
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
   background: var(--soft);
 }
+.hero-stage { position: relative; min-width: 0; }
 .hero-frame {
   position: relative;
   min-width: 0;
@@ -646,7 +647,7 @@ figcaption button { color: var(--ink); }
   overflow-wrap: anywhere;
 }
 .hero-copy {
-  padding: clamp(22px, 3.3vw, 54px) clamp(24px, 3.8vw, 62px);
+  padding: clamp(20px, 2.5vw, 40px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -654,23 +655,18 @@ figcaption button { color: var(--ink); }
 }
 .hero-label { font: 600 clamp(12px, 1.05vw, 16px) var(--mono); letter-spacing: .12em; }
 #homeTitle {
-  font-size: clamp(40px, 4.1vw, 69px);
-  line-height: 1.19;
-  letter-spacing: -.045em;
-  margin: clamp(18px, 2vw, 34px) 0 clamp(14px, 1.7vw, 28px);
-  font-weight: 750;
+  font-size: clamp(20px, 2.36vw, 39px);
+  line-height: 1.48;
+  letter-spacing: -.035em;
+  margin: clamp(16px, 1.8vw, 32px) 0 16px;
+  font-weight: 700;
 }
-#homeTotals { font-size: clamp(14px, 1.15vw, 18px); color: var(--muted); font-variant-numeric: tabular-nums; }
-.slide-controls {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin: clamp(14px, 2.5vw, 40px) 0 -8px -10px;
+.home-english {
+  color: var(--muted);
+  font: italic clamp(16px, 1.38vw, 23px)/1.48 Georgia, "Times New Roman", serif;
 }
-.slide-controls button { padding: 0; width: 42px; border-radius: 0; }
-.slide-controls button:hover:enabled { background: #e6e6e6; }
-#prevSlide svg { transform: rotate(180deg); }
-#slideNumber { font: 13px var(--mono); }
+.hero-credit { pointer-events: none; }
+.slide-controls button { z-index: 1; }
 .recent-heading { margin: clamp(28px, 3.5vw, 56px) 0 15px; }
 .recent-heading h2 { font-size: clamp(21px, 1.8vw, 28px); }
 #allPhotos {
@@ -701,8 +697,8 @@ figcaption button { color: var(--ink); }
   .topbar .brand img { width: 34px; height: 34px; }
   nav { gap: 15px; }
   .home-feature { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
-  .hero-copy { padding: 24px; }
-  #homeTitle { font-size: 36px; margin: 16px 0; }
+  .hero-copy { padding: 18px; }
+  #homeTitle { font-size: 20px; margin: 12px 0; }
 }
 @media (max-width: 900px) {
   #recentGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -713,11 +709,9 @@ figcaption button { color: var(--ink); }
   .hero-frame { aspect-ratio: 1.7; min-height: 0; }
   .hero-copy { position: relative; padding: 20px; }
   .hero-label { font-size: 12px; }
-  #homeTitle { margin: 14px 0 8px; font-size: clamp(27px, 7vw, 40px); }
-  #homeTitle br { display: none; }
-  .slide-controls { position: absolute; top: 6px; right: 7px; gap: 1px; margin: 0; }
-  .slide-controls button { width: 38px; }
-  #slideNumber { font-size: 12px; }
+  #homeTitle { margin: 10px 0 8px; font-size: clamp(23px, 6.1vw, 32px); line-height: 1.36; }
+  .home-english { font-size: 17px; line-height: 1.35; }
+  .hero-credit { font-size: 11px; padding: 4px 8px; }
   .recent-heading { margin: 22px 0 10px; }
   nav { gap: clamp(13px, 4.5vw, 25px); }
 }

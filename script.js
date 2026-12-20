@@ -396,7 +396,7 @@ if ("ResizeObserver" in window) {
   for (const chart of charts) observer.observe(chart.plot);
 } else window.addEventListener("resize", resizeCharts);
 
-// 首页只读取登录后返回的团队数据。首图固定，往后翻看最近拍摄的 A350。
+// 首页只读取登录后返回的团队数据。优先使用带相册信息的 A350，缺图时才显示静态封面。
 const coverPath = "/cover-a350.webp";
 let slides = [], slideNumber = 0;
 function clearHome() {
@@ -404,7 +404,6 @@ function clearHome() {
   slideNumber = 0;
   $("heroFrame").replaceChildren();
   $("recentGrid").replaceChildren();
-  $("homeTotals").textContent = $("slideNumber").textContent = "";
   $("slideControls").hidden = true;
 }
 
@@ -417,8 +416,7 @@ function openPhoto(plane, index) {
 }
 
 function showSlide(next) {
-  if (!slides.length) return;
-  slideNumber = (next + slides.length) % slides.length;
+  slideNumber = slides.length ? (next + slides.length) % slides.length : 0;
   const entry = slides[slideNumber];
   const frame = $("heroFrame");
   const image = picture(entry ? entry.photo.url : coverPath,
@@ -442,16 +440,21 @@ function showSlide(next) {
     const caption = node("span", plane.reg + " · " + photo.uploader + " · " + photo.date, "hero-credit");
     viewer.append(caption);
     frame.replaceChildren(viewer);
-  } else frame.replaceChildren(image);
+  } else {
+    // 这张静态图没有注册号，不把它关联到其他飞机。
+    frame.replaceChildren(image);
+  }
   $("slideControls").hidden = slides.length < 2;
-  $("slideNumber").textContent = String(slideNumber + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
 }
 $("nextSlide").onclick = () => showSlide(slideNumber + 1);
 $("prevSlide").onclick = () => showSlide(slideNumber - 1);
-$("slideControls").onkeydown = event => {
+$("heroStage").onkeydown = event => {
+  if (slides.length < 2) return;
   if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
     event.preventDefault();
+    const onImage = event.target.closest(".hero-photo");
     showSlide(slideNumber + (event.key === "ArrowRight" ? 1 : -1));
+    if (onImage) $("heroFrame").querySelector("button")?.focus({preventScroll:true});
   }
 };
 
@@ -464,18 +467,15 @@ function keepLatest(list, item) {
 }
 function renderHome() {
   const recent = [], featured = [];
-  let total = 0;
-  const seen = new Set();
   for (const { plane, reg, date } of catalog) {
     if (!plane.photos.length) continue;
-    total += plane.photos.length;
     const key = reg || "id:" + plane.id;
     const a350 = compactReg(plane.model).includes("a350");
     let latest;
     for (let index = plane.photos.length - 1; index >= 0; index--) {
       const photo = plane.photos[index];
       if (!latest && photo.date === date) latest = { plane, photo, index, key };
-      if (a350 && photo.url !== coverPath && !featured.some(x => x.photo.url === photo.url))
+      if (a350 && photo.url && !featured.some(x => x.photo.url === photo.url))
         keepLatest(featured, { plane, photo, index });
       if (!a350 && latest) break;
     }
@@ -487,11 +487,9 @@ function renderHome() {
         keepLatest(recent, latest);
       }
     }
-    seen.add(key);
   }
-  slides = [null, ...featured];
+  slides = featured;
   showSlide(0);
-  $("homeTotals").textContent = seen.size + " 架飞机 · " + total + " 张照片";
   $("noRecent").hidden = !!recent.length;
   $("recentGrid").replaceChildren(...recent.map(({ plane, photo, index }) => {
     const card = node("button", undefined, "recent-photo");
