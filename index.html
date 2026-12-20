@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <title>三溅客的飞机图库</title>
   <link rel="icon" href="/favicon.ico?v=2" type="image/x-icon">
-  <link rel="stylesheet" href="/style.css?v=gallery-9">
-  <script src="/script.js?v=gallery-9" defer></script>
+  <link rel="stylesheet" href="/style.css?v=gallery-10">
+  <script src="/script.js?v=gallery-10" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -49,11 +49,12 @@
   <div id="app" hidden>
     <header>
       <div class="wrap topbar">
-        <a class="brand" href="/team" aria-label="三溅客的飞机图库首页">
+        <a class="brand" href="/" aria-label="三溅客的飞机图库首页">
           <img src="/logo.png?v=trio-color-6" alt="">三溅客的飞机图库
         </a>
         <nav aria-label="图库导航">
-          <button id="team" aria-pressed="true">团队图库</button>
+          <button id="home" aria-pressed="true">首页</button>
+          <button id="team" aria-pressed="false">团队图库</button>
           <button id="mine" aria-pressed="false">我的图库</button>
           <button id="stats" aria-pressed="false">统计</button>
           <a href="/updatelog">更新日志</a>
@@ -65,7 +66,30 @@
         </div>
       </div>
     </header>
-    <main id="gallery" class="wrap">
+    <main id="landing" class="wrap" aria-labelledby="homeTitle" hidden>
+      <section class="home-feature" aria-label="A350 封面">
+        <div id="heroFrame" class="hero-frame"></div>
+        <div class="hero-copy">
+          <div class="hero-label">AIRBUS A350</div>
+          <h1 id="homeTitle">抬头，<br>飞机来了。</h1>
+          <p id="homeTotals"></p>
+          <div id="slideControls" class="slide-controls" hidden>
+            <button id="prevSlide" aria-label="上一张 A350 照片"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+            <span id="slideNumber" aria-live="polite"></span>
+            <button id="nextSlide" aria-label="下一张 A350 照片"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          </div>
+        </div>
+      </section>
+      <section id="recent" aria-labelledby="recentTitle">
+        <div class="bar recent-heading">
+          <h2 id="recentTitle">最近拍摄</h2>
+          <a href="/team" id="allPhotos">查看团队图库<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+        <div id="recentGrid"></div>
+        <p id="noRecent" hidden>还没有照片。进入团队图库，点“新增飞机”上传第一张。</p>
+      </section>
+    </main>
+    <main id="gallery" class="wrap" hidden>
       <div class="intro">
         <div class="heading">
           <h1 id="title">团队图库</h1>

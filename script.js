@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const field = (form, name) => form.elements.namedItem(name);
 const norm = s => s.trim().toUpperCase();
-let session, aircrafts = [], version = "", mode = "team", selected;
+let session, aircrafts = [], version = "", mode = "home", selected;
 let busy = false, noticeTimer, uploaded = {};
 let tabCredential;
 function setTabCredential(value) {
@@ -47,11 +47,15 @@ $("reveal").onclick = () => showPassword($("loginPassword").type === "password")
 
 function galleryFromPath() {
   const path = location.pathname.replace(/\/+$/, "");
-  if (path === "/stats") return "stats";
-  return path === "/mine" ? "mine" : "team";
+  if (path === "/team" || path === "/mine" || path === "/stats") return path.slice(1);
+  return "home";
 }
 
-function showLoginRoute(next = "team") {
+function pagePath(view) {
+  return view === "home" ? "/" : "/" + view;
+}
+
+function showLoginRoute(next = "home") {
   history.replaceState({ next }, "", "/login");
 }
 
@@ -61,7 +65,7 @@ function syncRoute() {
     return;
   }
   const next = galleryFromPath();
-  if (location.pathname !== "/" + next) history.replaceState(null, "", "/" + next);
+  if (location.pathname !== pagePath(next)) history.replaceState(null, "", pagePath(next));
   if (mode !== next) switchGallery(next);
 }
 
@@ -69,11 +73,12 @@ function signOut() {
   showLoginRoute();
   statsMine = countPhotos = false;
   setTabCredential(null);
-  session = null; aircrafts = []; version = ""; selected = null; mode = "team"; uploaded = {};
+  session = null; aircrafts = []; version = ""; selected = null; mode = "home"; uploaded = {};
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   cancelAnimationFrame(queued);
   results = []; shown = 0; $("more").hidden = true;
   $("airlineFilter").value = ""; rebuildIndex();
+  clearHome();
   addForm.reset(); clearFile();
   $("accountForm").reset(); $("editForm").reset();
   for (const id of ["who", "count", "summary", "albumTitle", "match"]) $(id).textContent = "";
@@ -258,13 +263,7 @@ function showRegistrations(chart) {
   for (const { plane, cover, count } of items) {
     const link = node("button", plane.reg);
     link.setAttribute("aria-label", plane.reg + "，" + count + " 张，打开相册");
-    link.onclick = () => {
-      if (busy) return;
-      selected = plane.id;
-      photoIndex = cover;
-      renderAlbum();
-      $("album").showModal();
-    };
+    link.onclick = () => openPhoto(plane, cover);
     list.append(link);
   }
   detail.append(header, list);
@@ -397,6 +396,117 @@ if ("ResizeObserver" in window) {
   for (const chart of charts) observer.observe(chart.plot);
 } else window.addEventListener("resize", resizeCharts);
 
+// 首页只读取登录后返回的团队数据。首图固定，往后翻看最近拍摄的 A350。
+const coverPath = "/cover-a350.webp";
+let slides = [], slideNumber = 0;
+function clearHome() {
+  slides = [];
+  slideNumber = 0;
+  $("heroFrame").replaceChildren();
+  $("recentGrid").replaceChildren();
+  $("homeTotals").textContent = $("slideNumber").textContent = "";
+  $("slideControls").hidden = true;
+}
+
+function openPhoto(plane, index) {
+  if (busy || !session || !byId.has(plane.id)) return;
+  selected = plane.id;
+  photoIndex = index;
+  renderAlbum();
+  album.showModal();
+}
+
+function showSlide(next) {
+  if (!slides.length) return;
+  slideNumber = (next + slides.length) % slides.length;
+  const entry = slides[slideNumber];
+  const frame = $("heroFrame");
+  const image = picture(entry ? entry.photo.url : coverPath,
+    entry ? entry.plane.reg + " " + entry.plane.model : "雨后停机坪上的空客 A350", "eager");
+  image.fetchPriority = "high";
+  image.onerror = () => {
+    if (!frame.contains(image)) return;
+    if (entry) {
+      slides.splice(slideNumber, 1);
+      showSlide(slideNumber);
+    } else {
+      image.replaceWith(node("span", "A350 封面暂时无法加载"));
+    }
+  };
+  if (entry) {
+    const { plane, photo, index } = entry;
+    const viewer = node("button", undefined, "hero-photo");
+    viewer.setAttribute("aria-label", "打开 " + plane.reg + " 的相册");
+    viewer.append(image);
+    viewer.onclick = () => openPhoto(plane, index);
+    const caption = node("span", plane.reg + " · " + photo.uploader + " · " + photo.date, "hero-credit");
+    viewer.append(caption);
+    frame.replaceChildren(viewer);
+  } else frame.replaceChildren(image);
+  $("slideControls").hidden = slides.length < 2;
+  $("slideNumber").textContent = String(slideNumber + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+}
+$("nextSlide").onclick = () => showSlide(slideNumber + 1);
+$("prevSlide").onclick = () => showSlide(slideNumber - 1);
+$("slideControls").onkeydown = event => {
+  if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    event.preventDefault();
+    showSlide(slideNumber + (event.key === "ArrowRight" ? 1 : -1));
+  }
+};
+
+// 只保留最近的四项，避免为首页复制和排序整个图库。
+function keepLatest(list, item) {
+  const pos = list.findIndex(x => x.photo.date < item.photo.date);
+  if (pos >= 0) list.splice(pos, 0, item);
+  else if (list.length < 4) list.push(item);
+  if (list.length > 4) list.pop();
+}
+function renderHome() {
+  const recent = [], featured = [];
+  let total = 0;
+  const seen = new Set();
+  for (const { plane, reg, date } of catalog) {
+    if (!plane.photos.length) continue;
+    total += plane.photos.length;
+    const key = reg || "id:" + plane.id;
+    const a350 = compactReg(plane.model).includes("a350");
+    let latest;
+    for (let index = plane.photos.length - 1; index >= 0; index--) {
+      const photo = plane.photos[index];
+      if (!latest && photo.date === date) latest = { plane, photo, index, key };
+      if (a350 && photo.url !== coverPath && !featured.some(x => x.photo.url === photo.url))
+        keepLatest(featured, { plane, photo, index });
+      if (!a350 && latest) break;
+    }
+    if (latest) {
+      const prev = recent.findIndex(x => x.key === key);
+      if (prev < 0) keepLatest(recent, latest);
+      else if (recent[prev].photo.date < date) {
+        recent.splice(prev, 1);
+        keepLatest(recent, latest);
+      }
+    }
+    seen.add(key);
+  }
+  slides = [null, ...featured];
+  showSlide(0);
+  $("homeTotals").textContent = seen.size + " 架飞机 · " + total + " 张照片";
+  $("noRecent").hidden = !!recent.length;
+  $("recentGrid").replaceChildren(...recent.map(({ plane, photo, index }) => {
+    const card = node("button", undefined, "recent-photo");
+    const image = picture(photo.url, "");
+    image.decoding = "async";
+    image.onerror = () => image.replaceWith(node("span", "照片加载失败", "recent-error"));
+    const reg = node("strong", plane.reg);
+    const date = node("time", photo.date);
+    date.dateTime = photo.date;
+    card.append(image, reg, date, node("span", plane.airline, "recent-airline"));
+    card.onclick = () => openPhoto(plane, index);
+    return card;
+  }));
+}
+
 function makeCard(row) {
   const { plane, cover, count, date } = row;
   const card = node("button", undefined, "card");
@@ -418,13 +528,7 @@ function makeCard(row) {
   quantity.innerHTML = '<svg aria-hidden="true"><use href="#stack"/></svg>';
   quantity.append(count + " 张");
   card.append(reg, line, model, paint, last, quantity);
-  card.onclick = () => {
-    if (busy) return;
-    selected = plane.id;
-    photoIndex = cover;
-    renderAlbum();
-    $("album").showModal();
-  };
+  card.onclick = () => openPhoto(plane, cover);
   return card;
 }
 function appendCards(limit = pageSize) {
@@ -464,15 +568,17 @@ function orderedRows(mine, order) {
 }
 function render(keepPosition = false) {
   cancelAnimationFrame(queued);
-  const stats = mode === "stats";
+  const stats = mode === "stats", home = mode === "home";
+  $("landing").hidden = !home;
   $("statistics").hidden = !stats;
-  $("gallery").hidden = stats;
-  document.querySelector("[data-add]").hidden = stats;
+  $("gallery").hidden = stats || home;
+  document.querySelector("[data-add]").hidden = stats || home;
   $("who").textContent = $("who").title = session.username;
-  for (const id of ["team", "mine", "stats"]) $(id).setAttribute("aria-pressed", String(id === mode));
-  if (stats) {
+  for (const id of ["home", "team", "mine", "stats"]) $(id).setAttribute("aria-pressed", String(id === mode));
+  if (stats || home) {
     $("more").hidden = true;
-    renderStats();
+    if (home) renderHome();
+    else renderStats();
     return;
   }
   const mine = mode === "mine";
@@ -641,12 +747,13 @@ async function save(change) {
   rebuildIndex(); render(true); if ($("album").open) renderAlbum();
 }
 async function enter(next = galleryFromPath()) {
+  if (next !== "updatelog") mode = next;
   await refresh();
   if (next === "updatelog") {
     location.replace("/updatelog");
     return;
   }
-  history.replaceState(next === "stats" ? { statsMine, countPhotos } : null, "", "/" + next);
+  history.replaceState(next === "stats" ? { statsMine, countPhotos } : null, "", pagePath(next));
   syncRoute();
   $("gate").hidden = true; $("app").hidden = false;
   resizeCharts();
@@ -689,7 +796,7 @@ function switchGallery(next) {
     countPhotos = history.state?.countPhotos === true;
   }
   render();
-  if (mode === "stats") return;
+  if (mode === "stats" || mode === "home") return;
 
   const offset = next === "mine" ? 12 : -12;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -706,13 +813,20 @@ function switchGallery(next) {
     }
   }
 }
-for (const id of ["team", "mine", "stats"]) {
+for (const id of ["home", "team", "mine", "stats"]) {
   $(id).onclick = () => {
     if (mode === id) return;
-    history.pushState(id === "stats" ? { statsMine: mode === "mine", countPhotos } : null, "", "/" + id);
+    history.pushState(id === "stats" ? { statsMine: mode === "mine", countPhotos } : null, "", pagePath(id));
     switchGallery(id);
+    window.scrollTo(0, 0);
   };
 }
+$("allPhotos").onclick = event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  $("search").value = $("airlineFilter").value = "";
+  $("team").click();
+};
 window.addEventListener("popstate", () => {
   document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
   syncRoute();
@@ -728,7 +842,7 @@ $("clearSearch").onclick = () => {
 };
 document.addEventListener("keydown", event => {
   if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-  if (mode === "stats" || $("app").hidden || document.querySelector("dialog[open]") || event.target.matches?.("input, textarea")) return;
+  if ($("gallery").hidden || $("app").hidden || document.querySelector("dialog[open]") || event.target.matches?.("input, textarea")) return;
   event.preventDefault();
   $("search").focus();
   $("search").select();
@@ -925,7 +1039,7 @@ $("delPlane").onclick = () => run(async () => {
 });
 function loginTarget() {
   const next = history.state?.next;
-  return ["mine", "updatelog", "stats"].includes(next) ? next : "team";
+  return ["team", "mine", "updatelog", "stats"].includes(next) ? next : "home";
 }
 if (location.pathname === "/login" && new URLSearchParams(location.search).get("next") === "updatelog") {
   showLoginRoute("updatelog");

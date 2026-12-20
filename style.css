@@ -601,3 +601,136 @@ figcaption button { color: var(--ink); }
   nav { justify-content: space-between; gap: 8px; }
   nav a, nav button { font-size: 14px; }
 }
+
+/* 首页 */
+#landing { padding-block: clamp(22px, 2.8vw, 46px) 64px; }
+.home-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+  background: var(--soft);
+}
+.hero-frame {
+  position: relative;
+  min-width: 0;
+  min-height: 100%;
+  aspect-ratio: 1.92;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  background: #e9e9e9;
+  overflow: hidden;
+  color: var(--muted);
+}
+.hero-frame img, .hero-photo {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: center 51%;
+  border-radius: 0;
+  padding: 0;
+}
+.hero-photo img { object-position: center; }
+.hero-photo:focus-visible, .recent-photo:focus-visible { outline-offset: -3px; }
+.hero-credit {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  text-align: left;
+  max-width: 100%;
+  padding: 6px 12px;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.hero-copy {
+  padding: clamp(22px, 3.3vw, 54px) clamp(24px, 3.8vw, 62px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+.hero-label { font: 600 clamp(12px, 1.05vw, 16px) var(--mono); letter-spacing: .12em; }
+#homeTitle {
+  font-size: clamp(40px, 4.1vw, 69px);
+  line-height: 1.19;
+  letter-spacing: -.045em;
+  margin: clamp(18px, 2vw, 34px) 0 clamp(14px, 1.7vw, 28px);
+  font-weight: 750;
+}
+#homeTotals { font-size: clamp(14px, 1.15vw, 18px); color: var(--muted); font-variant-numeric: tabular-nums; }
+.slide-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: clamp(14px, 2.5vw, 40px) 0 -8px -10px;
+}
+.slide-controls button { padding: 0; width: 42px; border-radius: 0; }
+.slide-controls button:hover:enabled { background: #e6e6e6; }
+#prevSlide svg { transform: rotate(180deg); }
+#slideNumber { font: 13px var(--mono); }
+.recent-heading { margin: clamp(28px, 3.5vw, 56px) 0 15px; }
+.recent-heading h2 { font-size: clamp(21px, 1.8vw, 28px); }
+#allPhotos {
+  display: inline-flex; gap: 9px; align-items: center;
+  min-height: 42px; text-decoration: none; color: var(--ink); font-size: 14px;
+}
+#allPhotos svg { width: 18px; height: 18px; }
+#allPhotos:hover, .recent-photo:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+#recentGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px clamp(16px,1.65vw,28px); }
+.recent-photo {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  min-width: 0; align-content: start; gap: 3px 6px;
+  padding: 0; text-align: left; border-radius: 0;
+}
+.recent-photo:hover:enabled { background: transparent; }
+.recent-photo img, .recent-error {
+  width: 100%; display: grid; place-items: center;
+  grid-column: 1/-1; aspect-ratio: 3/2; object-fit: cover; margin-bottom: 9px; background: var(--soft);
+}
+.recent-photo strong { font: 700 18px/1.35 var(--mono); letter-spacing: -.035em; }
+.recent-photo time { font: 13px var(--mono); color: var(--muted); }
+.recent-airline { grid-column: 1/-1; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+#noRecent { color: var(--muted); }
+@media (min-width: 761px) and (max-width: 920px) {
+  .topbar { gap: 18px; }
+  .topbar .brand { gap: 8px; font-size: 16px; }
+  .topbar .brand img { width: 34px; height: 34px; }
+  nav { gap: 15px; }
+  .home-feature { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); }
+  .hero-copy { padding: 24px; }
+  #homeTitle { font-size: 36px; margin: 16px 0; }
+}
+@media (max-width: 900px) {
+  #recentGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  #landing { padding-top: 18px; }
+  .home-feature { display: block; }
+  .hero-frame { aspect-ratio: 1.7; min-height: 0; }
+  .hero-copy { position: relative; padding: 20px; }
+  .hero-label { font-size: 12px; }
+  #homeTitle { margin: 14px 0 8px; font-size: clamp(27px, 7vw, 40px); }
+  #homeTitle br { display: none; }
+  .slide-controls { position: absolute; top: 6px; right: 7px; gap: 1px; margin: 0; }
+  .slide-controls button { width: 38px; }
+  #slideNumber { font-size: 12px; }
+  .recent-heading { margin: 22px 0 10px; }
+  nav { gap: clamp(13px, 4.5vw, 25px); }
+}
+@media (max-width: 520px) {
+  .recent-photo { grid-template-columns: minmax(0,1fr); gap: 1px; }
+  .recent-photo strong { font-size: 16px; }
+  .recent-photo time { font-size: 12px; grid-row: 4; margin-top: 3px; }
+  .recent-airline { font-size: 13px; }
+  .recent-photo img, .recent-error { margin-bottom: 7px; }
+  #recentGrid { gap: 20px 13px; }
+}
+@media (max-width: 380px) {
+  nav { justify-content: space-between; gap: 7px; }
+  nav a, nav button { font-size: 14px; }
+  .hero-copy { padding-inline: 16px; }
+}
