@@ -35,9 +35,17 @@ input,select,dialog{border-radius:6px}
 #door{filter:drop-shadow(0 0 0 #0000)}
 .boarding #door{filter:drop-shadow(-6px 5px 5px #0009)}
 #gate .login-panel{align-self:center;justify-self:start;width:min(100%,340px);padding:24px;border:0;border-radius:6px;background:#fff}
-#handle{transform-origin:794px 476px;transition:transform .4s;cursor:pointer}
+#handle{transform-origin:716px 376px;transition:transform .4s;cursor:pointer}
 .opening #handle{transform:rotate(-70deg)}
 #door{transform-box:fill-box;transform-origin:center}
 .boarding{position:fixed;inset:0;z-index:99;overflow:hidden;pointer-events:none}
 .boarding .scene{position:absolute}
 @media(max-width:860px){#gate{grid-template-columns:minmax(0,1fr);padding-top:48svh}#gate>.scene{height:48svh;bottom:auto}#gate .login-panel{grid-column:1;justify-self:center}}
+html{background:#f7f7f5}
+#app{display:flow-root;min-height:100vh}
+#updates h1{margin:0 0 28px}
+#updateList article{display:grid;grid-template-columns:130px minmax(0,1fr);column-gap:24px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:22px 24px;margin-bottom:14px}
+#updateList time{grid-area:1/1;color:var(--muted);font-variant-numeric:tabular-nums;padding-top:3px}
+#updateList h2{grid-area:1/2;margin:0 0 10px;font-size:19px}
+#updateList ul{grid-column:2;margin:0;padding-left:18px;line-height:1.8;color:#383c43}
+@media(max-width:640px){#updateList article{display:block}#updateList time{display:block;margin-bottom:8px}}

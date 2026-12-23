@@ -5,37 +5,61 @@
   const scene = gate.querySelector(".scene");
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const watch = (el, attr, fn) => new MutationObserver(fn).observe(el, { attributes: true, attributeFilter: [attr] });
-  let submitted = false, rect;
+  let submitted = false, rect, quiet = 0;
+  const fade = el => { if (!calm()) el?.animate([{ opacity: 0 }, { opacity: 1 }], 350); };
   by("handle").addEventListener("click", () => form.requestSubmit());
   form.addEventListener("submit", () => {
     submitted = true; rect = scene.getBoundingClientRect(); gate.classList.add("opening");
   });
   watch(form, "inert", () => { if (!form.inert && !gate.hidden) gate.classList.remove("opening"); });
 
-  // 空客舱门：先向外顶出，再贴着机身向机头（左侧）平移
+  // 空客舱门：登录时开门；换页时先关门再开门
+  const shut = "none", pop = "translate(-8px,-4px) scale(1.04)", open = "translate(-218px,-4px) scale(1.04)";
+  // 页面与舱门：首页 1L、团队 2L、我的 3L、统计 4L
+  const doors = { home: ["", 595, 178, 195, 402], team: ["-2l", 541, 179, 196, 411],
+    mine: ["-3l", 541, 179, 196, 411], stats: ["-4l", 539, 275, 198, 307] };
+  const url = (suffix, part) => `/a350${suffix}-${part}.webp?v=4`;
+  for (const [suffix] of Object.values(doors)) for (const part of ["body", "door"]) new Image().src = url(suffix, part);
+  function fly(login, id = "home") {
+    const old = document.querySelector(".boarding");
+    if (calm() || (old && !login)) return;
+    old?.remove();
+    const box = login ? rect : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+    const layer = document.createElement("div");
+    layer.className = login ? "boarding opening" : "boarding"; layer.setAttribute("aria-hidden", "true");
+    const copy = scene.cloneNode(true);
+    Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" });
+    const [suffix, x, y, width, height] = doors[id];
+    copy.querySelector("image").setAttribute("href", url(suffix, "body"));
+    copy.querySelector("#door image").setAttribute("href", url(suffix, "door"));
+    for (const [name, value] of Object.entries({ x, y, width, height })) copy.querySelector("#way").setAttribute(name, value);
+    if (id !== "home") copy.querySelector("#handle").remove();
+    layer.append(copy); document.body.append(layer);
+    const way = copy.querySelector("#way").getBoundingClientRect();
+    const frames = login ? [shut, pop, open] : [open, pop, shut, shut, pop, open];
+    const time = login ? 1500 : 1300;
+    copy.querySelector("#door").animate(frames.map(transform => ({ transform })),
+      { duration: time, fill: "both", easing: "ease-in-out" });
+    if (!login) layer.animate([{ opacity: 0 }, { opacity: 1 }], 180);
+    copy.style.transformOrigin = `${way.left + way.width / 2 - box.left}px ${way.top + way.height / 2 - box.top}px`;
+    const zoom = login ? 700 : 450;
+    copy.animate([{ transform: "none" }, { transform: "scale(9)" }],
+      { duration: zoom, delay: time, fill: "forwards", easing: "ease-in" });
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, delay: time + zoom - 150, fill: "forwards" })
+      .onfinish = () => layer.remove();
+  }
   watch(app, "hidden", () => {
     if (app.hidden) { close(); return; }
     if (!submitted) return;
     submitted = false;
-    if (calm()) return;
-    const layer = document.createElement("div");
-    layer.className = "boarding opening"; layer.setAttribute("aria-hidden", "true");
-    const copy = scene.cloneNode(true);
-    Object.assign(copy.style, { left: rect.left + "px", top: rect.top + "px", width: rect.width + "px", height: rect.height + "px" });
-    layer.append(copy); document.body.append(layer);
+    fly(true);
     gate.classList.remove("opening");
-    const door = copy.querySelector("#door"), way = copy.querySelector("#way").getBoundingClientRect();
-    door.animate([
-      { transform: "none" },
-      { transform: "translate(-10px,-6px) scale(1.05)", offset: .3 },
-      { transform: "translate(-254px,-6px) scale(1.05)" }
-    ], { duration: 1500, delay: 150, fill: "forwards", easing: "ease-in-out" });
-    copy.style.transformOrigin = `${way.left + way.width / 2 - rect.left}px ${way.top + way.height / 2 - rect.top}px`;
-    copy.animate([{ transform: "none" }, { transform: "scale(8)" }],
-      { duration: 800, delay: 1750, fill: "forwards", easing: "ease-in" });
-    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 2300, fill: "forwards" })
-      .onfinish = () => layer.remove();
   });
+  for (const id of ["home", "team", "mine", "stats"]) {
+    watch(by(id), "aria-pressed", () => {
+      if (!app.hidden && by(id).getAttribute("aria-pressed") === "true" && Date.now() - quiet > 200) fly(false, id);
+    });
+  }
 
   // 更新日志：和图库一样在页内切换
   const link = document.querySelector('nav a[href="/updatelog"]');
@@ -67,7 +91,7 @@
       for (const row of rows) {
         const item = add(list, "article", "");
         add(item, "h2", row.title || "更新记录");
-        add(item, "time", row.published || "");
+        add(item, "time", String(row.published || "").replace(/^(\d{4})-(\d\d)-(\d\d)$/, "$1.$2.$3"));
         const ul = add(item, "ul", "");
         for (const line of String(row.details || "").split("\n")) if (line.trim()) add(ul, "li", line);
       }
@@ -80,6 +104,7 @@
     if (event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     if (updates.hidden) {
+      fade(updates);
       previous = document.querySelector("main:not([hidden])");
       fabHidden = fab.hidden;
       if (previous) previous.hidden = true;
@@ -88,6 +113,6 @@
     }
     load();
   });
-  document.querySelector("header nav").addEventListener("click", e => { if (e.target.closest("button")) close(); }, true);
+  document.querySelector("header nav").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || updates.hidden) return; quiet = Date.now(); close(); setTimeout(() => fade(document.querySelector("main:not([hidden])"))); }, true);
   addEventListener("popstate", close, true);
 })();
