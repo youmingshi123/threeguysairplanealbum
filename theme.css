@@ -26,14 +26,18 @@ input,select,dialog{border-radius:6px}
 #grid .card strong{font-size:20px}
 .recent-photo img,#grid .card img,#grid .cover{border-radius:4px}
 #updates{padding-block:40px;max-width:820px}
-#gate{display:grid;grid-template-columns:minmax(0,1fr) 400px;padding:0;background:#fff}
+#gate{display:grid;grid-template-columns:minmax(0,1fr) 380px;padding:0;background:#fff}
+#gate>.scene{position:absolute;inset:0;height:100%}
+#gate .login-panel{grid-column:2;position:relative}
 #gate[hidden]{display:none}
 #gate::before{display:none}
-.scene{display:block;width:100%;height:100vh;height:100svh;background:#0e1a35}
-#gate .login-panel{align-self:center;justify-self:center;width:min(100%,360px);padding:24px;border:0;background:none}
-#handle{transform-origin:603px 362px;transition:transform .4s;cursor:pointer}
+.scene{display:block;width:100%;height:100vh;height:100svh;}
+#door{filter:drop-shadow(0 0 0 #0000)}
+.boarding #door{filter:drop-shadow(-6px 5px 5px #0009)}
+#gate .login-panel{align-self:center;justify-self:start;width:min(100%,340px);padding:24px;border:0;border-radius:6px;background:#fff}
+#handle{transform-origin:794px 476px;transition:transform .4s;cursor:pointer}
 .opening #handle{transform:rotate(-70deg)}
 #door{transform-box:fill-box;transform-origin:center}
-.boarding{position:fixed;inset:0;z-index:99;overflow:hidden;pointer-events:none;background:#fff}
+.boarding{position:fixed;inset:0;z-index:99;overflow:hidden;pointer-events:none}
 .boarding .scene{position:absolute}
-@media(max-width:860px){#gate{grid-template-columns:minmax(0,1fr)}.scene{height:42svh}}
+@media(max-width:860px){#gate{grid-template-columns:minmax(0,1fr);padding-top:48svh}#gate>.scene{height:48svh;bottom:auto}#gate .login-panel{grid-column:1;justify-self:center}}

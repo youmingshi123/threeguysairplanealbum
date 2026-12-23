@@ -27,11 +27,11 @@
     const door = copy.querySelector("#door"), way = copy.querySelector("#way").getBoundingClientRect();
     door.animate([
       { transform: "none" },
-      { transform: "translate(-6px,-4px) scale(1.06)", offset: .3 },
-      { transform: "translate(-145px,-4px) scale(1.06)" }
+      { transform: "translate(-10px,-6px) scale(1.05)", offset: .3 },
+      { transform: "translate(-254px,-6px) scale(1.05)" }
     ], { duration: 1500, delay: 150, fill: "forwards", easing: "ease-in-out" });
     copy.style.transformOrigin = `${way.left + way.width / 2 - rect.left}px ${way.top + way.height / 2 - rect.top}px`;
-    copy.animate([{ transform: "none" }, { transform: "scale(9)" }],
+    copy.animate([{ transform: "none" }, { transform: "scale(8)" }],
       { duration: 800, delay: 1750, fill: "forwards", easing: "ease-in" });
     layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 2300, fill: "forwards" })
       .onfinish = () => layer.remove();
