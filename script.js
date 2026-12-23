@@ -796,20 +796,6 @@ function switchGallery(next) {
   render();
   if (mode === "stats" || mode === "home") return;
 
-  const offset = next === "mine" ? 12 : -12;
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  for (const id of ["title", "count", "grid"]) {
-    const element = $(id);
-    for (const animation of element.getAnimations()) {
-      if (animation.id === "gallery-switch") animation.cancel();
-    }
-    if (!reducedMotion) {
-      element.animate([
-        { opacity: 0.25, transform: `translateX(${offset}px)` },
-        { opacity: 1, transform: "translateX(0)" }
-      ], { id: "gallery-switch", duration: 220, easing: "ease-out" });
-    }
-  }
 }
 for (const id of ["home", "team", "mine", "stats"]) {
   $(id).onclick = () => {

@@ -7,9 +7,9 @@
   <title>三溅客的飞机图库</title>
   <link rel="icon" href="/favicon.ico?v=2" type="image/x-icon">
   <link rel="stylesheet" href="/style.css?v=gallery-11">
-  <link rel="stylesheet" href="/theme.css?v=1">
-  <script src="/unlock.js?v=1" defer></script>
-  <script src="/script.js?v=gallery-12" defer></script>
+  <link rel="stylesheet" href="/theme.css?v=2">
+  <script src="/unlock.js?v=2" defer></script>
+  <script src="/script.js?v=gallery-13" defer></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -28,9 +28,10 @@
   <section id="gate" aria-labelledby="loginTitle" hidden>
     <div class="login-panel">
       <div class="brand"><img src="/logo.png?v=trio-color-6" alt="">三溅客的飞机图库</div>
+      <div class="porthole" aria-hidden="true"></div>
       <form id="loginForm">
         <div class="login-heading">
-          <h1 id="loginTitle">磨好钥匙，打开机库</h1>
+          <h1 id="loginTitle">欢迎登机</h1>
         </div>
         <label>用户名
           <input name="username" autocomplete="username" maxlength="40" autocapitalize="none" required>
@@ -44,11 +45,7 @@
             </button>
           </div>
         </div>
-        <svg id="keyBench" viewBox="0 0 320 100" aria-hidden="true">
-          <g id="key"><path id="blade" class="metal"/><circle cx="45" cy="49" r="30" class="metal"/><circle cx="45" cy="49" r="15" fill="#06233d"/><path d="M45 34l9 15M60 49l-17 6M45 64l-9-15M30 49l17-6" stroke="#ffc61a" stroke-width="3"/></g>
-          <g id="wheelAt"><g id="wheel"><circle cy="83" r="14" fill="#9fb4c7"/><circle cy="83" r="14" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="4 7"/><circle cy="83" r="3" fill="#06233d"/></g></g>
-        </svg>
-        <button type="submit" class="primary">开舱门<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button type="submit" class="primary">扳动手柄开舱门<svg aria-hidden="true"><use href="#arrow"/></svg></button>
       </form>
     </div>
   </section>
