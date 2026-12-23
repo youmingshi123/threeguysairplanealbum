@@ -49,3 +49,4 @@ html{background:#f7f7f5}
 #updateList h2{grid-area:1/2;margin:0 0 10px;font-size:19px}
 #updateList ul{grid-column:2;margin:0;padding-left:18px;line-height:1.8;color:#383c43}
 @media(max-width:640px){#updateList article{display:block}#updateList time{display:block;margin-bottom:8px}}
+.scene,.scene *{stroke:none}

@@ -20,32 +20,45 @@
     mine: ["-3l", 541, 179, 196, 411], stats: ["-4l", 539, 275, 198, 307] };
   const url = (suffix, part) => `/a350${suffix}-${part}.webp?v=4`;
   for (const [suffix] of Object.values(doors)) for (const part of ["body", "door"]) new Image().src = url(suffix, part);
-  function fly(login, id = "home") {
-    const old = document.querySelector(".boarding");
-    if (calm() || (old && !login)) return;
-    old?.remove();
-    const box = login ? rect : { left: 0, top: 0, width: innerWidth, height: innerHeight };
-    const layer = document.createElement("div");
-    layer.className = login ? "boarding opening" : "boarding"; layer.setAttribute("aria-hidden", "true");
-    const copy = scene.cloneNode(true);
-    Object.assign(copy.style, { left: box.left + "px", top: box.top + "px", width: box.width + "px", height: box.height + "px" });
+  function paint(copy, id) {
     const [suffix, x, y, width, height] = doors[id];
     copy.querySelector("image").setAttribute("href", url(suffix, "body"));
     copy.querySelector("#door image").setAttribute("href", url(suffix, "door"));
     for (const [name, value] of Object.entries({ x, y, width, height })) copy.querySelector("#way").setAttribute(name, value);
     if (id !== "home") copy.querySelector("#handle").remove();
+    Object.assign(copy.style, { left: 0, top: 0, width: "100%", height: "100%" });
+    return copy;
+  }
+  let at = "home";
+  function fly(login, id = "home") {
+    const from = at; at = id;
+    const old = document.querySelector(".boarding");
+    if (calm()) return;
+    old?.remove();
+    const layer = document.createElement("div");
+    layer.className = login ? "boarding opening" : "boarding"; layer.setAttribute("aria-hidden", "true");
+    const copy = paint(scene.cloneNode(true), id);
     layer.append(copy); document.body.append(layer);
     const way = copy.querySelector("#way").getBoundingClientRect();
-    const frames = login ? [shut, pop, open] : [open, pop, shut, shut, pop, open];
-    const time = login ? 1500 : 1300;
-    copy.querySelector("#door").animate(frames.map(transform => ({ transform })),
-      { duration: time, fill: "both", easing: "ease-in-out" });
-    if (!login) layer.animate([{ opacity: 0 }, { opacity: 1 }], 180);
-    copy.style.transformOrigin = `${way.left + way.width / 2 - box.left}px ${way.top + way.height / 2 - box.top}px`;
-    const zoom = login ? 700 : 450;
+    // 换页：先盖住整屏，镜头沿机身从当前舱门滑到目标舱门
+    let wait = 0;
+    if (!login && from !== id) {
+      wait = 700;
+      const order = Object.keys(doors), side = Math.sign(order.indexOf(id) - order.indexOf(from));
+      const last = paint(scene.cloneNode(true), from);
+      layer.append(last);
+      const slide = (el, a, b) => el.animate([{ translate: a }, { translate: b }],
+        { duration: wait, easing: "cubic-bezier(.65,0,.35,1)", fill: "both" });
+      slide(last, "0%", `${-side * 100}%`).onfinish = () => last.remove();
+      slide(copy, `${side * 100}%`, "0%");
+    }
+    const time = 1100;
+    copy.querySelector("#door").animate([shut, pop, open].map(transform => ({ transform })),
+      { duration: time, delay: wait, fill: "both", easing: "ease-in-out" });
+    copy.style.transformOrigin = `${way.left + way.width / 2}px ${way.top + way.height / 2}px`;
     copy.animate([{ transform: "none" }, { transform: "scale(9)" }],
-      { duration: zoom, delay: time, fill: "forwards", easing: "ease-in" });
-    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, delay: time + zoom - 150, fill: "forwards" })
+      { duration: 600, delay: wait + time, fill: "forwards", easing: "ease-in" });
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, delay: wait + time + 450, fill: "forwards" })
       .onfinish = () => layer.remove();
   }
   watch(app, "hidden", () => {
@@ -57,7 +70,7 @@
   });
   for (const id of ["home", "team", "mine", "stats"]) {
     watch(by(id), "aria-pressed", () => {
-      if (!app.hidden && by(id).getAttribute("aria-pressed") === "true" && Date.now() - quiet > 200) fly(false, id);
+      if (!app.hidden && by(id).getAttribute("aria-pressed") === "true") { if (Date.now() - quiet > 200) fly(false, id); else at = id; }
     });
   }
 
