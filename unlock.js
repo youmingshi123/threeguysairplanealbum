@@ -1,46 +1,93 @@
 "use strict";
 (() => {
   const by = id => document.getElementById(id);
-  const form = by("loginForm"), gate = by("gate"), app = by("app"), note = by("notice");
+  const form = by("loginForm"), gate = by("gate"), app = by("app"), updates = by("updates");
+  const scene = gate.querySelector(".scene");
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const watch = (el, attr, fn) => new MutationObserver(fn).observe(el, { attributes: true, attributeFilter: [attr] });
-  let submitted = false;
-  form.addEventListener("submit", () => { submitted = true; form.classList.add("opening"); });
-  watch(form, "inert", () => { if (!form.inert) form.classList.remove("opening"); });
-  watch(note, "hidden", () => {
-    if (note.hidden || gate.hidden || !submitted) return;
-    submitted = false;
-    const panel = form.parentElement;
-    panel.classList.remove("denied"); void panel.offsetWidth; panel.classList.add("denied");
+  let submitted = false, rect;
+  by("handle").addEventListener("click", () => form.requestSubmit());
+  form.addEventListener("submit", () => {
+    submitted = true; rect = scene.getBoundingClientRect(); gate.classList.add("opening");
   });
-  // A350 舱门：先向外弹出，再向机头方向滑开，然后走进客舱
+  watch(form, "inert", () => { if (!form.inert && !gate.hidden) gate.classList.remove("opening"); });
+
+  // 空客舱门：先向外顶出，再贴着机身向机头（左侧）平移
   watch(app, "hidden", () => {
-    if (app.hidden || !submitted) return;
+    if (app.hidden) { close(); return; }
+    if (!submitted) return;
     submitted = false;
     if (calm()) return;
-    const door = document.createElement("div");
-    door.className = "a350"; door.setAttribute("aria-hidden", "true");
-    door.innerHTML = '<div class="hole"><div class="leaf"><div class="porthole"></div><b></b></div></div>';
-    document.body.append(door);
-    const hole = door.firstChild, leaf = hole.firstChild;
-    leaf.animate([
+    const layer = document.createElement("div");
+    layer.className = "boarding opening"; layer.setAttribute("aria-hidden", "true");
+    const copy = scene.cloneNode(true);
+    Object.assign(copy.style, { left: rect.left + "px", top: rect.top + "px", width: rect.width + "px", height: rect.height + "px" });
+    layer.append(copy); document.body.append(layer);
+    gate.classList.remove("opening");
+    const door = copy.querySelector("#door"), way = copy.querySelector("#way").getBoundingClientRect();
+    door.animate([
       { transform: "none" },
-      { transform: "scale(1.07)", offset: .3 },
-      { transform: "translateX(-112%) scale(1.07) rotateY(-18deg)" }
-    ], { duration: 1300, delay: 250, fill: "forwards", easing: "ease-in-out" });
-    hole.animate([{ transform: "none" }, { transform: "scale(9)" }],
-      { duration: 800, delay: 1500, fill: "forwards", easing: "cubic-bezier(.6,0,.8,.4)" })
-      .onfinish = () => door.remove();
+      { transform: "translate(-6px,-4px) scale(1.06)", offset: .3 },
+      { transform: "translate(-145px,-4px) scale(1.06)" }
+    ], { duration: 1500, delay: 150, fill: "forwards", easing: "ease-in-out" });
+    copy.style.transformOrigin = `${way.left + way.width / 2 - rect.left}px ${way.top + way.height / 2 - rect.top}px`;
+    copy.animate([{ transform: "none" }, { transform: "scale(9)" }],
+      { duration: 800, delay: 1750, fill: "forwards", easing: "ease-in" });
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: 2300, fill: "forwards" })
+      .onfinish = () => layer.remove();
   });
-  // 换页：像舷窗一样由小到大展开
-  for (const id of ["home", "team", "mine", "stats"]) {
-    watch(by(id), "aria-pressed", () => {
-      if (calm() || app.hidden || by(id).getAttribute("aria-pressed") !== "true") return;
-      const page = document.querySelector("main:not([hidden])");
-      page?.animate([
-        { clipPath: "inset(60px 32% calc(100% - 420px) 32% round 140px)", opacity: .3 },
-        { clipPath: "inset(0 0 0 0 round 0px)", opacity: 1 }
-      ], { duration: 600, easing: "cubic-bezier(.3,.7,.2,1)" });
-    });
+
+  // 更新日志：和图库一样在页内切换
+  const link = document.querySelector('nav a[href="/updatelog"]');
+  const fab = document.querySelector("[data-add]");
+  let previous, fabHidden;
+  function close() {
+    if (updates.hidden) return;
+    updates.hidden = true; app.classList.remove("reading"); link.removeAttribute("aria-current");
+    if (previous) previous.hidden = false;
+    fab.hidden = fabHidden;
   }
+  function add(parent, tag, text) {
+    const el = document.createElement(tag);
+    el.textContent = text; parent.append(el); return el;
+  }
+  async function load() {
+    const list = by("updateList"), headers = { Accept: "application/json" };
+    try {
+      const token = JSON.parse(sessionStorage.getItem("aircraftSession"))?.token;
+      if (token) headers.Authorization = "Bearer " + token;
+    } catch {}
+    try {
+      const r = await fetch("/api/updatelog", { headers, credentials: "same-origin", cache: "no-store" });
+      if (r.status === 401) { location.replace("/login?next=updatelog"); return; }
+      const data = await r.json();
+      const rows = Array.isArray(data) ? data : data.results;
+      if (!r.ok || !Array.isArray(rows)) throw new Error();
+      list.replaceChildren();
+      for (const row of rows) {
+        const item = add(list, "article", "");
+        add(item, "h2", row.title || "更新记录");
+        add(item, "time", row.published || "");
+        const ul = add(item, "ul", "");
+        for (const line of String(row.details || "").split("\n")) if (line.trim()) add(ul, "li", line);
+      }
+      if (!rows.length) add(list, "p", "还没有更新记录。");
+    } catch {
+      list.textContent = "日志没有加载成功，请再点一次“更新日志”。";
+    }
+  }
+  link.addEventListener("click", event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    if (updates.hidden) {
+      previous = document.querySelector("main:not([hidden])");
+      fabHidden = fab.hidden;
+      if (previous) previous.hidden = true;
+      fab.hidden = true; updates.hidden = false;
+      app.classList.add("reading"); link.setAttribute("aria-current", "page");
+    }
+    load();
+  });
+  document.querySelector("header nav").addEventListener("click", e => { if (e.target.closest("button")) close(); }, true);
+  addEventListener("popstate", close, true);
 })();
