@@ -165,4 +165,27 @@
   });
   document.querySelector("header nav").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || updates.hidden) return; close(); setTimeout(() => fade(document.querySelector("main:not([hidden])"))); }, true);
   addEventListener("popstate", close, true);
+
+  // 打开相册时从缩略图放大，关闭时缩回去
+  const album = by("album"), nativeClose = album.close.bind(album);
+  let thumb = null, closing = null;
+  document.addEventListener("click", e => { thumb = e.target.closest(".card,.recent-photo,.hero-photo") || thumb; }, true);
+  function small() {
+    const box = album.getBoundingClientRect();
+    const r = thumb?.isConnected && thumb.offsetParent ? (thumb.querySelector("img") || thumb).getBoundingClientRect() : null;
+    if (!r?.width) return "scale(.5)";
+    return `translate(${r.x + r.width / 2 - box.x - box.width / 2}px, ${r.y + r.height / 2 - box.y - box.height / 2}px) scale(${r.width / box.width}, ${r.height / box.height})`;
+  }
+  watch(album, "open", () => {
+    if (album.open && !calm()) album.animate([{ transform: small(), opacity: .2 }, { transform: "none", opacity: 1 }],
+      { duration: 320, easing: "cubic-bezier(.2,.7,.2,1)" });
+  });
+  album.close = () => {
+    if (!album.open || closing) return;
+    if (calm() || app.hidden) { nativeClose(); return; }
+    closing = album.animate([{ transform: "none", opacity: 1 }, { transform: small(), opacity: 0 }],
+      { duration: 260, easing: "ease-in", fill: "forwards" });
+    closing.onfinish = () => { nativeClose(); closing.cancel(); closing = null; };
+  };
+  album.addEventListener("cancel", e => { e.preventDefault(); album.close(); });
 })();
