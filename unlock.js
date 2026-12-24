@@ -5,7 +5,7 @@
   const scene = gate.querySelector(".scene");
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const watch = (el, attr, fn) => new MutationObserver(fn).observe(el, { attributes: true, attributeFilter: [attr] });
-  let submitted = false, rect, quiet = 0;
+  let submitted = false, rect;
   const fade = el => { if (!calm()) el?.animate([{ opacity: 0 }, { opacity: 1 }], 350); };
   by("handle").addEventListener("click", () => form.requestSubmit());
   form.addEventListener("submit", () => {
@@ -29,9 +29,8 @@
     Object.assign(copy.style, { left: 0, top: 0, width: "100%", height: "100%" });
     return copy;
   }
-  let at = "home";
-  function fly(login, id = "home") {
-    const from = at; at = id;
+  function fly() {
+    const login = true, id = "home";
     const old = document.querySelector(".boarding");
     if (calm()) return;
     old?.remove();
@@ -40,19 +39,7 @@
     const copy = paint(scene.cloneNode(true), id);
     layer.append(copy); document.body.append(layer);
     const way = copy.querySelector("#way").getBoundingClientRect();
-    // 换页：先盖住整屏，镜头沿机身从当前舱门滑到目标舱门
-    let wait = 0;
-    if (!login && from !== id) {
-      wait = 700;
-      const order = Object.keys(doors), side = Math.sign(order.indexOf(id) - order.indexOf(from));
-      const last = paint(scene.cloneNode(true), from);
-      layer.append(last);
-      const slide = (el, a, b) => el.animate([{ translate: a }, { translate: b }],
-        { duration: wait, easing: "cubic-bezier(.65,0,.35,1)", fill: "both" });
-      slide(last, "0%", `${-side * 100}%`).onfinish = () => last.remove();
-      slide(copy, `${side * 100}%`, "0%");
-    }
-    const time = 1100;
+    const wait = 0, time = 1100;
     copy.querySelector("#door").animate([shut, pop, open].map(transform => ({ transform })),
       { duration: time, delay: wait, fill: "both", easing: "ease-in-out" });
     copy.style.transformOrigin = `${way.left + way.width / 2}px ${way.top + way.height / 2}px`;
@@ -65,14 +52,54 @@
     if (app.hidden) { close(); return; }
     if (!submitted) return;
     submitted = false;
-    fly(true);
+    fly();
     gate.classList.remove("opening");
   });
-  for (const id of ["home", "team", "mine", "stats"]) {
-    watch(by(id), "aria-pressed", () => {
-      if (!app.hidden && by(id).getAttribute("aria-pressed") === "true") { if (Date.now() - quiet > 200) fly(false, id); else at = id; }
-    });
+  // 换页：先在当前页关门，门后切换页面，镜头滑到目标舱门，再开门
+  let replay = false;
+  const order = Object.keys(doors);
+  const run = (el, frames, duration, easing = "ease-in-out") =>
+    el.animate(frames, { duration, easing, fill: "forwards" }).finished;
+  async function travel(button, from, to) {
+    const layer = document.createElement("div");
+    layer.className = "boarding"; layer.setAttribute("aria-hidden", "true");
+    layer.style.pointerEvents = "auto";
+    const first = paint(scene.cloneNode(true), from);
+    first.querySelector("#door").style.transform = open;
+    layer.append(first); document.body.append(layer);
+    const move = (copy, list) => run(copy.querySelector("#door"), list.map(transform => ({ transform })), 550);
+    let switched = false;
+    const go = () => { if (switched) return; switched = true; replay = true; button.click(); replay = false; };
+    try {
+      await run(layer, [{ opacity: 0 }, { opacity: 1 }], 180);
+      await move(first, [open, pop, shut]);
+      const next = paint(scene.cloneNode(true), to);
+      next.style.translate = "100%";
+      layer.append(next);
+      go();
+      const side = Math.sign(order.indexOf(to) - order.indexOf(from));
+      await Promise.all([
+        run(first, [{ translate: "0%" }, { translate: `${-side * 100}%` }], 650),
+        run(next, [{ translate: `${side * 100}%` }, { translate: "0%" }], 650)
+      ]);
+      first.remove();
+      await move(next, [shut, pop, open]);
+      const way = next.querySelector("#way").getBoundingClientRect();
+      next.style.transformOrigin = `${way.left + way.width / 2}px ${way.top + way.height / 2}px`;
+      await run(next, [{ transform: "none" }, { transform: "scale(9)" }], 500, "ease-in");
+      await run(layer, [{ opacity: 1 }, { opacity: 0 }], 180);
+    } finally { go(); layer.remove(); }
   }
+  document.addEventListener("click", event => {
+    const button = event.target.closest("#home,#team,#mine,#stats,#allPhotos");
+    if (!button || replay || calm() || app.hidden || !updates.hidden) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const to = button.id === "allPhotos" ? "team" : button.id;
+    const from = document.querySelector("header nav button[aria-pressed=true]")?.id;
+    if (!from || from === to) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    if (!document.querySelector(".boarding")) travel(button, from, to);
+  }, true);
 
   // 更新日志：和图库一样在页内切换
   const link = document.querySelector('nav a[href="/updatelog"]');
@@ -126,6 +153,6 @@
     }
     load();
   });
-  document.querySelector("header nav").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || updates.hidden) return; quiet = Date.now(); close(); setTimeout(() => fade(document.querySelector("main:not([hidden])"))); }, true);
+  document.querySelector("header nav").addEventListener("click", e => { const b = e.target.closest("button"); if (!b || updates.hidden) return; close(); setTimeout(() => fade(document.querySelector("main:not([hidden])"))); }, true);
   addEventListener("popstate", close, true);
 })();

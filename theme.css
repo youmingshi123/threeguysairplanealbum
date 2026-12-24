@@ -50,3 +50,11 @@ html{background:#f7f7f5}
 #updateList ul{grid-column:2;margin:0;padding-left:18px;line-height:1.8;color:#383c43}
 @media(max-width:640px){#updateList article{display:block}#updateList time{display:block;margin-bottom:8px}}
 .scene,.scene *{stroke:none}
+/* 夜间停机坪：深灰底，跑道灯琥珀色只用在按钮和当前页 */
+:root{color-scheme:dark;--ink:#ecebe6;--muted:#a0a6a6;--paper:#24292c;--soft:#2f3538;--line:#3d4447;--accent:#e0a526;background:#1a1e20}
+html,body{background:#1a1e20}
+input,select,dialog,#gate,#gate .login-panel,#updateList article{background:var(--paper);color:var(--ink)}
+#app>header{background:#141718}
+#app>header nav [aria-pressed=true],#app>header nav [aria-current]{box-shadow:inset 3px 0 var(--accent)}
+.primary,.fab,#loginForm .primary,.switcher button[aria-pressed=true]{background:var(--accent);color:#17191a}
+#updateList ul{color:#cfd1cd}
