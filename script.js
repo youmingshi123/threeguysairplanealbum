@@ -178,7 +178,12 @@ function rebuildIndex() {
     if (plane.airline) airlines.add(plane.airline);
     const model = compactReg(plane.model);
     const maker = model.includes("airbus") ? "空客 空中客车" : model.includes("boeing") ? "波音" : "";
-    const search = [reg, model, maker, compactReg(plane.livery), ...(aliases.get(line) || [line])].join(" ");
+    const codes = [["a350900", "a359"], ["a3501000", "a35k"], ["a330200", "332"], ["a330300", "333"],
+      ["a320neo", "32n"], ["a321neo", "32q"], ["777300er", "77w"], ["7878", "788"], ["7879", "789"], ["737800", "738"]]
+      .filter(([name]) => model.includes(name)).map(([, code]) => code);
+    const uploaders = plane.photos.map(p => compactReg(p.uploader));
+    const dates = plane.photos.map(p => compactReg(p.date)).join(" ");
+    const search = [reg, model, maker, ...codes, ...uploaders, compactReg(plane.livery), ...(aliases.get(line) || [line])].join(" ");
     let date = "", myDate = "", firstMine = -1, mine = 0;
     plane.photos.forEach((photo, i) => {
       if (photo.date > date) date = photo.date;
@@ -187,7 +192,7 @@ function rebuildIndex() {
       mine++;
       if (photo.date > myDate) myDate = photo.date;
     });
-    return { plane, reg, search, date, myDate, firstMine, mine };
+    return { plane, reg, search, dates, date, myDate, firstMine, mine };
   });
   const select = $("airlineFilter"), old = select.value;
   select.replaceChildren(new Option("全部航司", ""), ...[...airlines].sort(regOrder.compare).map(a => new Option(a,a)));
@@ -415,7 +420,24 @@ function openPhoto(plane, index) {
   album.showModal();
 }
 
+// 从首页点飞机：先到团队图库（含舱门动画），再打开这张照片
+function openFromHome(plane, index) {
+  $("team").click();
+  const open = () => document.querySelector(".boarding") ? setTimeout(open, 100) : openPhoto(plane, index);
+  open();
+}
+let slideShownAt = Date.now();
+// 首页每 10 秒换一张；鼠标停在照片上、打开弹窗或切到别的标签页时暂停
+setInterval(() => {
+  if (slides.length < 2 || document.hidden || $("app").hidden || $("landing").hidden ||
+      document.querySelector("dialog[open], .boarding, #heroStage:hover") ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches || Date.now() - slideShownAt < 10000) return;
+  showSlide(slideNumber + 1);
+  $("heroFrame").animate([{ translate: "8% 0", opacity: .2 }, { translate: "0 0", opacity: 1 }],
+    { duration: 600, easing: "ease-out" });
+}, 1000);
 function showSlide(next) {
+  slideShownAt = Date.now();
   slideNumber = slides.length ? (next + slides.length) % slides.length : 0;
   const entry = slides[slideNumber];
   const frame = $("heroFrame");
@@ -436,7 +458,7 @@ function showSlide(next) {
     const viewer = node("button", undefined, "hero-photo");
     viewer.setAttribute("aria-label", "打开 " + plane.reg + " 的相册");
     viewer.append(image);
-    viewer.onclick = () => openPhoto(plane, index);
+    viewer.onclick = () => openFromHome(plane, index);
     const caption = node("span", plane.reg + " · " + photo.uploader + " · " + photo.date, "hero-credit");
     viewer.append(caption);
     frame.replaceChildren(viewer);
@@ -500,7 +522,7 @@ function renderHome() {
     const date = node("time", photo.date);
     date.dateTime = photo.date;
     card.append(image, reg, date, node("span", plane.airline, "recent-airline"));
-    card.onclick = () => openPhoto(plane, index);
+    card.onclick = () => openFromHome(plane, index);
     return card;
   }));
 }
@@ -550,7 +572,7 @@ function orderedRows(mine, order) {
   for (const item of catalog) {
     if (mine && !item.mine) continue;
     sortedRows.push({
-      plane: item.plane, reg: item.reg, search: item.search,
+      plane: item.plane, reg: item.reg, search: item.search, dates: item.dates,
       count: mine ? item.mine : item.plane.photos.length,
       cover: mine ? item.firstMine : 0,
       date: mine ? item.myDate : item.date
@@ -587,9 +609,10 @@ function render(keepPosition = false) {
   const exact = [], prefix = [], other = [];
   for (const row of orderedRows(mine, order)) {
     if (airline && row.plane.airline !== airline) continue;
-    if (!terms.every(term => row.search.includes(term))) continue;
+    if (!terms.every(term => row.search.includes(term) ||
+        (/^20\d\d(\d\d){0,2}$/.test(term) && row.dates.includes(term)))) continue;
     if (query && row.reg === query) exact.push(row);
-    else if (query && row.reg.startsWith(query)) prefix.push(row);
+    else if (query && (row.reg.startsWith(query) || row.reg.endsWith(query))) prefix.push(row);
     else other.push(row);
     total += row.count;
   }
