@@ -58,8 +58,6 @@
   // 换页：先在当前页关门，门后切换页面，镜头滑到目标舱门，再开门
   let replay = false;
   const order = Object.keys(doors);
-  const run = (el, frames, duration, easing = "ease-in-out") =>
-    el.animate(frames, { duration, easing, fill: "forwards" }).finished;
   async function travel(button, from, to) {
     const layer = document.createElement("div");
     layer.className = "boarding"; layer.setAttribute("aria-hidden", "true");
@@ -67,6 +65,18 @@
     const first = paint(scene.cloneNode(true), from);
     first.querySelector("#door").style.transform = open;
     layer.append(first); document.body.append(layer);
+    // 不想看动画时，点一下画面或按 Esc 直接跳过
+    let fast = false;
+    const skip = event => {
+      if (event.type === "keydown" && event.key !== "Escape") return;
+      fast = true; layer.getAnimations({ subtree: true }).forEach(a => a.finish());
+    };
+    layer.addEventListener("click", skip); addEventListener("keydown", skip);
+    const run = (el, frames, duration, easing = "ease-in-out") => {
+      const animation = el.animate(frames, { duration, easing, fill: "forwards" });
+      if (fast) animation.finish();
+      return animation.finished;
+    };
     const move = (copy, list) => run(copy.querySelector("#door"), list.map(transform => ({ transform })), 550);
     let switched = false;
     const go = () => { if (switched) return; switched = true; replay = true; button.click(); replay = false; };
@@ -88,7 +98,7 @@
       next.style.transformOrigin = `${way.left + way.width / 2}px ${way.top + way.height / 2}px`;
       await run(next, [{ transform: "none" }, { transform: "scale(9)" }], 500, "ease-in");
       await run(layer, [{ opacity: 1 }, { opacity: 0 }], 180);
-    } finally { go(); layer.remove(); }
+    } finally { removeEventListener("keydown", skip); go(); layer.remove(); }
   }
   document.addEventListener("click", event => {
     const button = event.target.closest("#home,#team,#mine,#stats,#allPhotos");

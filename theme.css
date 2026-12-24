@@ -58,3 +58,14 @@ input,select,dialog,#gate,#gate .login-panel,#updateList article{background:var(
 #app>header nav [aria-pressed=true],#app>header nav [aria-current]{box-shadow:inset 3px 0 var(--accent)}
 .primary,.fab,#loginForm .primary,.switcher button[aria-pressed=true]{background:var(--accent);color:#17191a}
 #updateList ul{color:#cfd1cd}
+/* 滑行道指示牌：黄底=往那边走，黑底黄字=你在这里 */
+:is(#_,button,header nav a,#allPhotos):not(.card,.recent-photo,.hero-photo,.column,[data-photo-control],#reveal){background:#ffd60a;color:#121212;border:3px solid #121212;border-radius:3px;font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif;font-weight:700;box-shadow:0 0 10px #ffd60a40;text-decoration:none}
+:is(#_,[aria-pressed=true],[aria-current]):is(button,a):not(#reveal){background:#121212;color:#ffd60a;box-shadow:inset 0 0 0 2px #ffd60a,0 0 10px #ffd60a40}
+:is(#_,button,a):not(.card,.recent-photo,[data-photo-control]):hover:not(:disabled){filter:brightness(1.12)}
+button:disabled{opacity:.45}
+button:focus-visible,header nav a:focus-visible{outline:3px solid #6ea8ff;outline-offset:2px}
+#home::before{content:"1L"}#team::before{content:"2L"}#mine::before{content:"3L"}#stats::before{content:"4L"}
+#home::before,#team::before,#mine::before,#stats::before{margin-right:10px;padding-right:10px;border-right:2px solid currentColor}
+header nav button[aria-pressed=false]::after,header nav a:not([aria-current])::after{content:"→";margin-left:auto;padding-left:10px}
+#app>header nav>*{display:flex;align-items:center}
+@media(min-width:1000px){#app .topbar nav,#app .account-actions{align-self:stretch;align-items:stretch}#app .topbar nav>*{width:100%;flex:none}}
